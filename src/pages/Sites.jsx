@@ -51,48 +51,48 @@ function formatAmount(n) {
 // ─── Image Viewer ─────────────────────────────────────────────────────────────
 export function ImageViewer({ images, startIndex, onClose }) {
   const [idx, setIdx] = useState(startIndex);
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
   const imgRef = useRef(null);
+  const overlayRef = useRef(null);
   const baseSize = useRef({ w: 0, h: 0 });
-  // Keep latest scale/offset in a ref so event handlers always see current values
   const live = useRef({ scale: 1, offset: { x: 0, y: 0 } });
-  const touchRef = useRef({ startX: null, startY: null, pinchDist: null, pinchScale: 1, offsetStart: { x: 0, y: 0 }, lastTap: 0 });
-  const mouseRef = useRef({ down: false, startX: 0, startY: 0, offsetStart: { x: 0, y: 0 } });
-
-  const applyState = (s, o) => {
-    live.current = { scale: s, offset: o };
-    setScale(s);
-    setOffset(o);
-  };
-
-  useEffect(() => { applyState(1, { x: 0, y: 0 }); }, [idx]);
+  const rafRef = useRef(null);
+  const gRef = useRef({
+    isPinching: false, startDist: 0, startScale: 1, startOffset: { x: 0, y: 0 },
+    isPanning: false, panStartX: 0, panStartY: 0, panStartOffset: { x: 0, y: 0 },
+    swipeStartY: null, lastTap: 0, swipeCloseActive: false,
+  });
+  const mouseRef = useRef({ down: false, startX: 0, startY: 0, startOffset: { x: 0, y: 0 } });
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowLeft' && idx > 0 && live.current.scale <= 1) setIdx(i => i - 1);
-      if (e.key === 'ArrowRight' && idx < images.length - 1 && live.current.scale <= 1) setIdx(i => i + 1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [idx, images.length, onClose]);
+    live.current = { scale: 1, offset: { x: 0, y: 0 } };
+  }, [idx]);
 
   const clamp = (tx, ty, s) => {
     const { w, h } = baseSize.current;
     if (!w) return { x: tx, y: ty };
-    const maxTx = Math.max(0, (w * s - window.innerWidth) / 2);
-    const maxTy = Math.max(0, (h * s - window.innerHeight) / 2);
-    return {
-      x: Math.max(-maxTx, Math.min(maxTx, tx)),
-      y: Math.max(-maxTy, Math.min(maxTy, ty)),
-    };
+    const mx = Math.max(0, (w * s - window.innerWidth) / 2);
+    const my = Math.max(0, (h * s - window.innerHeight) / 2);
+    return { x: Math.max(-mx, Math.min(mx, tx)), y: Math.max(-my, Math.min(my, ty)) };
   };
 
-  const onImgLoad = () => {
+  const applyImg = (s, o, animate = false) => {
+    live.current = { scale: s, offset: o };
     if (!imgRef.current) return;
-    const el = imgRef.current;
+    imgRef.current.style.transition = animate ? 'transform 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94)' : 'none';
+    imgRef.current.style.transform = `translate(${o.x}px, ${o.y}px) scale(${s})`;
+    imgRef.current.style.cursor = s > 1 ? 'grab' : 'default';
+    if (animate) setTimeout(() => { if (imgRef.current) imgRef.current.style.transition = 'none'; }, 260);
+  };
+
+  const resetView = (s, o, animate = false) => {
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    applyImg(s, o, animate);
+  };
+
+  const onImgLoad = (e) => {
+    const el = e.currentTarget;
     const maxW = window.innerWidth * 0.95;
     const maxH = window.innerHeight * 0.9;
     const ratio = el.naturalWidth / el.naturalHeight;
@@ -101,149 +101,222 @@ export function ImageViewer({ images, startIndex, onClose }) {
     baseSize.current = { w, h };
   };
 
-  const onTouchStart = (e) => {
-    if (e.touches.length === 2) {
-      touchRef.current.pinchDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      touchRef.current.pinchScale = live.current.scale;
-      touchRef.current.startX = null;
-    } else if (e.touches.length === 1) {
-      const now = Date.now();
-      const isDoubleTap = now - touchRef.current.lastTap < 300;
-      touchRef.current.lastTap = isDoubleTap ? 0 : now;
-      if (isDoubleTap) {
-        const newScale = live.current.scale > 1 ? 1 : 2.5;
-        applyState(newScale, newScale === 1 ? { x: 0, y: 0 } : clamp(0, 0, newScale));
-        touchRef.current.startX = null;
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    const g = gRef.current;
+
+    const onTouchStart = (e) => {
+      if (e.target.closest?.('[data-close-btn]')) return;
+      e.preventDefault();
+      if (e.touches.length >= 2) {
+        g.isPinching = true;
+        g.isPanning = false;
+        g.swipeStartY = null;
+        g.startDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        g.startScale = live.current.scale;
+        g.startOffset = { ...live.current.offset };
+      } else {
+        g.isPinching = false;
+        const now = Date.now();
+        const isDoubleTap = now - g.lastTap < 300;
+        g.lastTap = isDoubleTap ? 0 : now;
+        if (isDoubleTap) {
+          const ns = live.current.scale > 1 ? 1 : 2.5;
+          resetView(ns, ns === 1 ? { x: 0, y: 0 } : clamp(0, 0, ns), true);
+          g.swipeStartY = null;
+          return;
+        }
+        if (live.current.scale > 1) {
+          g.isPanning = true;
+          g.panStartX = e.touches[0].clientX;
+          g.panStartY = e.touches[0].clientY;
+          g.panStartOffset = { ...live.current.offset };
+          g.swipeStartY = null;
+        } else {
+          g.isPanning = false;
+          g.swipeStartY = e.touches[0].clientY;
+          g.swipeCloseActive = false;
+        }
+      }
+    };
+
+    const onTouchMove = (e) => {
+      e.preventDefault();
+      if (g.isPinching && e.touches.length >= 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const ns = Math.min(5, Math.max(1, g.startScale * (dist / g.startDist)));
+        const no = ns <= 1 ? { x: 0, y: 0 } : clamp(g.startOffset.x, g.startOffset.y, ns);
+        live.current = { scale: ns, offset: no };
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          if (imgRef.current) {
+            imgRef.current.style.transition = 'none';
+            imgRef.current.style.transform = `translate(${no.x}px, ${no.y}px) scale(${ns})`;
+          }
+          rafRef.current = null;
+        });
+      } else if (g.isPanning && e.touches.length === 1) {
+        const dx = e.touches[0].clientX - g.panStartX;
+        const dy = e.touches[0].clientY - g.panStartY;
+        const no = clamp(g.panStartOffset.x + dx, g.panStartOffset.y + dy, live.current.scale);
+        live.current = { ...live.current, offset: no };
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          if (imgRef.current) {
+            imgRef.current.style.transition = 'none';
+            imgRef.current.style.transform = `translate(${no.x}px, ${no.y}px) scale(${live.current.scale})`;
+          }
+          rafRef.current = null;
+        });
+      } else if (!g.isPinching && !g.isPanning && e.touches.length === 1 && g.swipeStartY !== null) {
+        const dy = e.touches[0].clientY - g.swipeStartY;
+        if (!g.swipeCloseActive && dy > 10) g.swipeCloseActive = true;
+        if (g.swipeCloseActive) {
+          const clampedDy = Math.max(0, dy);
+          if (overlayRef.current) {
+            overlayRef.current.style.transform = `translateY(${clampedDy}px)`;
+            overlayRef.current.style.opacity = `${Math.max(0.1, 1 - clampedDy / 300)}`;
+          }
+        }
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      if (e.target.closest?.('[data-close-btn]')) return;
+      e.preventDefault();
+      if (g.isPinching) {
+        g.isPinching = false;
+        const fs = live.current.scale < 1.08 ? 1 : live.current.scale;
+        const fo = fs <= 1 ? { x: 0, y: 0 } : clamp(live.current.offset.x, live.current.offset.y, fs);
+        resetView(fs, fo, fs !== live.current.scale);
         return;
       }
-      touchRef.current.startX = e.touches[0].clientX;
-      touchRef.current.startY = e.touches[0].clientY;
-      touchRef.current.offsetStart = { ...live.current.offset };
-      touchRef.current.pinchDist = null;
-    }
-  };
+      if (g.isPanning) {
+        g.isPanning = false;
+        return;
+      }
+      if (g.swipeCloseActive) {
+        const dy = e.changedTouches[0].clientY - g.swipeStartY;
+        g.swipeCloseActive = false;
+        g.swipeStartY = null;
+        if (dy > 100) {
+          if (overlayRef.current) {
+            overlayRef.current.style.transition = 'transform 0.25s ease, opacity 0.25s ease';
+            overlayRef.current.style.transform = `translateY(100vh)`;
+            overlayRef.current.style.opacity = '0';
+          }
+          setTimeout(() => onCloseRef.current(), 250);
+        } else {
+          if (overlayRef.current) {
+            overlayRef.current.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+            overlayRef.current.style.transform = '';
+            overlayRef.current.style.opacity = '';
+            setTimeout(() => { if (overlayRef.current) overlayRef.current.style.transition = ''; }, 220);
+          }
+        }
+        return;
+      }
+      g.swipeStartY = null;
+    };
 
-  const onTouchMove = (e) => {
-    if (e.touches.length === 2 && touchRef.current.pinchDist !== null) {
-      const dist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      const newScale = Math.min(5, Math.max(1, touchRef.current.pinchScale * (dist / touchRef.current.pinchDist)));
-      const newOffset = newScale <= 1 ? { x: 0, y: 0 } : clamp(live.current.offset.x, live.current.offset.y, newScale);
-      applyState(newScale, newOffset);
-    } else if (e.touches.length === 1 && touchRef.current.startX !== null && live.current.scale > 1) {
-      const dx = e.touches[0].clientX - touchRef.current.startX;
-      const dy = e.touches[0].clientY - touchRef.current.startY;
-      const newOffset = clamp(touchRef.current.offsetStart.x + dx, touchRef.current.offsetStart.y + dy, live.current.scale);
-      live.current = { ...live.current, offset: newOffset };
-      setOffset(newOffset);
-      setIsDragging(true);
-    }
-  };
-
-  const onTouchEnd = (e) => {
-    setIsDragging(false);
-    if (touchRef.current.pinchDist !== null) {
-      touchRef.current.pinchDist = null;
-      touchRef.current.startX = null;
-      return;
-    }
-    if (live.current.scale > 1 || touchRef.current.startX === null) {
-      touchRef.current.startX = null;
-      return;
-    }
-    const dx = e.changedTouches[0].clientX - touchRef.current.startX;
-    const dy = Math.abs(e.changedTouches[0].clientY - touchRef.current.startY);
-    if (Math.abs(dx) > 50 && dy < 80) {
-      if (dx < 0 && idx < images.length - 1) setIdx(i => i + 1);
-      else if (dx > 0 && idx > 0) setIdx(i => i - 1);
-    }
-    touchRef.current.startX = null;
-  };
+    overlay.addEventListener('touchstart', onTouchStart, { passive: false });
+    overlay.addEventListener('touchmove', onTouchMove, { passive: false });
+    overlay.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => {
+      overlay.removeEventListener('touchstart', onTouchStart);
+      overlay.removeEventListener('touchmove', onTouchMove);
+      overlay.removeEventListener('touchend', onTouchEnd);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onMouseDown = (e) => {
     if (live.current.scale <= 1) return;
     e.preventDefault();
-    mouseRef.current = { down: true, startX: e.clientX, startY: e.clientY, offsetStart: { ...live.current.offset } };
-    setIsDragging(true);
+    mouseRef.current = { down: true, startX: e.clientX, startY: e.clientY, startOffset: { ...live.current.offset } };
+    if (imgRef.current) imgRef.current.style.cursor = 'grabbing';
   };
 
   const onMouseMove = (e) => {
     if (!mouseRef.current.down) return;
     const dx = e.clientX - mouseRef.current.startX;
     const dy = e.clientY - mouseRef.current.startY;
-    const newOffset = clamp(mouseRef.current.offsetStart.x + dx, mouseRef.current.offsetStart.y + dy, live.current.scale);
-    live.current = { ...live.current, offset: newOffset };
-    setOffset(newOffset);
+    const no = clamp(mouseRef.current.startOffset.x + dx, mouseRef.current.startOffset.y + dy, live.current.scale);
+    live.current = { ...live.current, offset: no };
+    if (imgRef.current) {
+      imgRef.current.style.transition = 'none';
+      imgRef.current.style.transform = `translate(${no.x}px, ${no.y}px) scale(${live.current.scale})`;
+    }
   };
 
   const onMouseUp = () => {
     if (!mouseRef.current.down) return;
     mouseRef.current.down = false;
-    setIsDragging(false);
+    if (imgRef.current) imgRef.current.style.cursor = live.current.scale > 1 ? 'grab' : 'default';
   };
-
-  const cur = images[idx];
 
   return createPortal(
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', touchAction: 'none' }}
-      onClick={e => e.target === e.currentTarget && scale <= 1 && onClose()}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
+      ref={overlayRef}
+      style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.92)', overflow: 'hidden', touchAction: 'none' }}
+      onClick={e => e.target === e.currentTarget && live.current.scale <= 1 && onClose()}
       onMouseMove={onMouseMove}
       onMouseUp={onMouseUp}
       onMouseLeave={onMouseUp}
     >
+      {/* X button */}
       <button
+        data-close-btn="true"
         onClick={onClose}
-        style={{ position: 'absolute', top: 16, right: 16, zIndex: 1101, width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ position: 'absolute', top: 16, right: 16, zIndex: 2000, width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 20, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'all', touchAction: 'manipulation' }}
       >✕</button>
 
-      <div style={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', color: '#fff', fontSize: 14, fontWeight: 600, background: 'rgba(0,0,0,0.45)', padding: '4px 14px', borderRadius: 20, whiteSpace: 'nowrap' }}>
-        {cur.label}
-      </div>
-
-      {idx > 0 && scale <= 1 && (
-        <button onClick={() => setIdx(i => i - 1)} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', background: 'rgba(255,255,255,0.2)', color: '#fff', width: 40, height: 40, borderRadius: '50%', fontSize: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
-      )}
-      {idx < images.length - 1 && scale <= 1 && (
-        <button onClick={() => setIdx(i => i + 1)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'rgba(255,255,255,0.2)', color: '#fff', width: 40, height: 40, borderRadius: '50%', fontSize: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>›</button>
-      )}
-
-      <img
-        ref={imgRef}
-        src={cur.url}
-        alt={cur.label}
-        onLoad={onImgLoad}
-        onMouseDown={onMouseDown}
-        onDoubleClick={() => {
-          const newScale = live.current.scale > 1 ? 1 : 2.5;
-          applyState(newScale, newScale === 1 ? { x: 0, y: 0 } : { x: 0, y: 0 });
-        }}
-        style={{
-          maxWidth: '95vw', maxHeight: '90vh', objectFit: 'contain',
-          transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-          transformOrigin: 'center',
-          transition: isDragging ? 'none' : 'transform 0.25s',
-          userSelect: 'none',
-          cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default',
-          touchAction: 'none',
-        }}
-      />
-
+      {/* Tab buttons */}
       {images.length > 1 && (
-        <div style={{ position: 'absolute', bottom: 24, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: 8 }}>
-          {images.map((_, i) => (
-            <div key={i} onClick={() => scale <= 1 && setIdx(i)} style={{ width: 8, height: 8, borderRadius: '50%', background: i === idx ? '#fff' : 'rgba(255,255,255,0.35)', cursor: scale <= 1 ? 'pointer' : 'default', transition: 'background 0.2s' }} />
+        <div
+          data-close-btn="true"
+          style={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 2000, pointerEvents: 'all', touchAction: 'manipulation' }}
+        >
+          {images.map((img, i) => (
+            <button
+              key={i}
+              data-close-btn="true"
+              onClick={() => setIdx(i)}
+              style={{
+                padding: '7px 20px', borderRadius: 22, fontSize: 14, fontWeight: 600, border: 'none', cursor: 'pointer', touchAction: 'manipulation',
+                background: i === idx ? '#fff' : 'rgba(255,255,255,0.2)',
+                color: i === idx ? '#111' : '#fff',
+              }}
+            >{img.label}</button>
           ))}
         </div>
       )}
+
+      {/* Image */}
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <img
+          ref={imgRef}
+          src={images[idx].url}
+          alt={images[idx].label}
+          onLoad={onImgLoad}
+          onMouseDown={onMouseDown}
+          onDoubleClick={() => { const ns = live.current.scale > 1 ? 1 : 2.5; resetView(ns, { x: 0, y: 0 }, true); }}
+          style={{
+            maxWidth: '95vw', maxHeight: '90vh', objectFit: 'contain',
+            transformOrigin: 'center center',
+            willChange: 'transform',
+            backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
+            userSelect: 'none', touchAction: 'none',
+          }}
+        />
+      </div>
     </div>,
     document.body
   );
@@ -290,6 +363,67 @@ function FileUploadField({ label, value, onChange, onClear, onView, isUploading 
         </div>
       )}
     </div>
+  );
+}
+
+// ─── Date / Time pickers with cancel support ─────────────────────────────────
+function DateField({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [temp, setTemp] = useState(value);
+  const handleOpen = () => { setTemp(value); setOpen(true); };
+  const handleConfirm = () => { onChange(temp); setOpen(false); };
+  const handleCancel = () => setOpen(false);
+  return (
+    <>
+      <div className="form-input" onClick={handleOpen} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>
+        {value || '날짜 선택'}
+      </div>
+      {open && createPortal(
+        <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end' }} onClick={handleCancel}>
+          <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '16px 16px 0 0', paddingBottom: 'env(safe-area-inset-bottom, 16px)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+              <button onClick={handleCancel} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer' }}>취소</button>
+              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜 선택</span>
+              <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer' }}>확인</button>
+            </div>
+            <div style={{ padding: '20px', display: 'flex', justifyContent: 'center' }}>
+              <input type="date" value={temp} onChange={e => setTemp(e.target.value)} style={{ fontSize: 16, padding: '10px 12px', borderRadius: 8, border: '1.5px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', width: '100%', maxWidth: 320 }} />
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function TimeField({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [temp, setTemp] = useState(value);
+  const handleOpen = () => { setTemp(value); setOpen(true); };
+  const handleConfirm = () => { onChange(temp); setOpen(false); };
+  const handleCancel = () => setOpen(false);
+  return (
+    <>
+      <div className="form-input" onClick={handleOpen} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>
+        {value || '시간 선택'}
+      </div>
+      {open && createPortal(
+        <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end' }} onClick={handleCancel}>
+          <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '16px 16px 0 0', paddingBottom: 'env(safe-area-inset-bottom, 16px)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+              <button onClick={handleCancel} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer' }}>취소</button>
+              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>시간 선택</span>
+              <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer' }}>확인</button>
+            </div>
+            <div style={{ padding: '20px', display: 'flex', justifyContent: 'center' }}>
+              <input type="time" value={temp} onChange={e => setTemp(e.target.value)} style={{ fontSize: 16, padding: '10px 12px', borderRadius: 8, border: '1.5px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', width: '100%', maxWidth: 320 }} />
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 }
 
@@ -409,18 +543,18 @@ function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">실측일</label>
-                <input className="form-input" type="date" value={form.measureDate} onChange={e => set('measureDate', e.target.value)} />
-                <input className="form-input" type="time" value={form.measureTime} onChange={e => set('measureTime', e.target.value)} style={{ marginTop: 6 }} />
+                <DateField value={form.measureDate} onChange={v => set('measureDate', v)} />
+                <div style={{ marginTop: 6 }}><TimeField value={form.measureTime} onChange={v => set('measureTime', v)} /></div>
               </div>
               <div className="form-group">
                 <label className="form-label">시공일</label>
-                <input className="form-input" type="date" value={form.constructDate} onChange={e => set('constructDate', e.target.value)} />
-                <input className="form-input" type="time" value={form.constructTime} onChange={e => set('constructTime', e.target.value)} style={{ marginTop: 6 }} />
+                <DateField value={form.constructDate} onChange={v => set('constructDate', v)} />
+                <div style={{ marginTop: 6 }}><TimeField value={form.constructTime} onChange={v => set('constructTime', v)} /></div>
               </div>
             </div>
             <div className="form-group">
               <label className="form-label">수금 예정일</label>
-              <input className="form-input" type="date" value={form.collectDate} onChange={e => set('collectDate', e.target.value)} />
+              <DateField value={form.collectDate} onChange={v => set('collectDate', v)} />
             </div>
             <div className="form-row">
               <div className="form-group">
@@ -837,7 +971,11 @@ export default function Sites() {
               : allSites;
 
             const activeSites = filtered.filter(s => !isSiteDone(s))
-              .sort((a, b) => (a.measureDate || '9999-99-99').localeCompare(b.measureDate || '9999-99-99'));
+              .sort((a, b) => {
+                const dateA = a.measureDate || a.constructDate || '9999-99-99';
+                const dateB = b.measureDate || b.constructDate || '9999-99-99';
+                return dateA.localeCompare(dateB);
+              });
             const doneSites   = filtered.filter(s =>  isSiteDone(s))
               .sort((a, b) => (a.measureDate || '9999-99-99').localeCompare(b.measureDate || '9999-99-99'));
             const showDone    = expandedDone[company.id];
