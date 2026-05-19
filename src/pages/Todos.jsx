@@ -319,7 +319,7 @@ function DrumColumn({ values, selected, onChange, width = 44, format }) {
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width, height: ITEM_H * 5, overflow: 'hidden', cursor: 'ns-resize', userSelect: 'none', touchAction: 'none' }}>
-      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'var(--bg)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', borderRadius: 6, pointerEvents: 'none', zIndex: 1 }} />
+      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'transparent', borderTop: '2px solid var(--primary)', borderBottom: '2px solid var(--primary)', borderRadius: 0, pointerEvents: 'none', zIndex: 1 }} />
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(var(--surface) 20%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(transparent, var(--surface) 80%)', pointerEvents: 'none', zIndex: 2 }} />
       <div ref={innerRef} style={{ position: 'absolute', left: 0, right: 0, willChange: 'transform' }}>
@@ -417,7 +417,7 @@ function DateTimeField({ date, time, onDateChange, onTimeChange }) {
 
 // ─── Add Todo Modal ───────────────────────────────────────────────────────────
 function AddTodoModal({ companies, sites, onClose, onSave }) {
-  const [companyName, setCompanyName] = useState(companies[0]?.name || '');
+  const [companyName, setCompanyName] = useState('TO DO');
   const [siteId, setSiteId] = useState('');
   const [form, setForm] = useState({ content: '', dueDate: '', dueTime: '', notifyDayBefore: true, notifyHourBefore: false });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
@@ -433,9 +433,12 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
 
   const handleSave = () => {
     if (!form.content.trim()) return alert('할 일 내용을 입력하세요');
-    const site = sites.find(s => s.id === siteId) || companySites[0];
-    if (!site) return alert('현장을 선택하세요');
-    onSave({ ...form, siteId: site.id, siteName: site.siteName, companyName: site.companyName });
+    if (companyName === 'TO DO') {
+      onSave({ ...form, siteId: '', siteName: '', companyName: 'TO DO' });
+    } else {
+      const site = sites.find(s => s.id === siteId);
+      onSave({ ...form, siteId: site?.id || '', siteName: site?.siteName || '', companyName });
+    }
     onClose();
   };
 
@@ -449,13 +452,14 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">업체</label>
           <select className="form-input" value={companyName} onChange={e => { setCompanyName(e.target.value); setSiteId(''); }}>
+            <option value="TO DO">TO DO</option>
             {companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
           </select>
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">현장</label>
           <select className="form-input" value={siteId} onChange={e => setSiteId(e.target.value)}>
-            <option value="">현장 선택</option>
+            <option value="">선택 안함</option>
             {companySites.map(s => <option key={s.id} value={s.id}>{s.siteName}</option>)}
           </select>
         </div>
