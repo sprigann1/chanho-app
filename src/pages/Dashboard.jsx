@@ -37,63 +37,142 @@ function formatAmount(n) {
   return n.toLocaleString();
 }
 
-// ─── Date / Time pickers with cancel support ─────────────────────────────────
-function DateField({ value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [temp, setTemp] = useState(value);
-  const handleOpen = () => { setTemp(value); setOpen(true); };
-  const handleConfirm = () => { onChange(temp); setOpen(false); };
-  const handleCancel = () => setOpen(false);
+// ─── Calendar Date/Time Picker ────────────────────────────────────────────────
+function TimeDrum({ values, selected, onChange }) {
+  const ref = useRef(null);
+  const timerRef = useRef(null);
+  const ITEM_H = 44;
+  const PADCOUNT = 2;
+  const allItems = [...Array(PADCOUNT).fill(null), ...values, ...Array(PADCOUNT).fill(null)];
+
+  useEffect(() => {
+    const idx = values.indexOf(selected);
+    if (ref.current && idx >= 0) ref.current.scrollTop = idx * ITEM_H;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleScroll = () => {
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      if (!ref.current) return;
+      const idx = Math.round(ref.current.scrollTop / ITEM_H);
+      const clamped = Math.min(values.length - 1, Math.max(0, idx));
+      if (values[clamped] !== selected) onChange(values[clamped]);
+    }, 100);
+  };
+
   return (
-    <>
-      <div className="form-input" onClick={handleOpen} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>
-        {value || '날짜 선택'}
-      </div>
-      {open && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end' }} onClick={handleCancel}>
-          <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '16px 16px 0 0', paddingBottom: 'env(safe-area-inset-bottom, 16px)' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-              <button onClick={handleCancel} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer' }}>취소</button>
-              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜 선택</span>
-              <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer' }}>확인</button>
-            </div>
-            <div style={{ padding: '20px', display: 'flex', justifyContent: 'center' }}>
-              <input type="date" value={temp} onChange={e => setTemp(e.target.value)} style={{ fontSize: 16, padding: '10px 12px', borderRadius: 8, border: '1.5px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', width: '100%', maxWidth: 320 }} />
-            </div>
+    <div style={{ position: 'relative', width: 72, height: ITEM_H * (PADCOUNT * 2 + 1), overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', left: 4, right: 4, top: ITEM_H * PADCOUNT, height: ITEM_H, background: 'var(--primary-light)', border: '1.5px solid var(--primary)', borderRadius: 8, pointerEvents: 'none', zIndex: 1 }} />
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: ITEM_H * PADCOUNT, background: 'linear-gradient(to bottom, var(--surface) 30%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
+      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: ITEM_H * PADCOUNT, background: 'linear-gradient(to top, var(--surface) 30%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
+      <div ref={ref} onScroll={handleScroll} style={{ height: '100%', overflowY: 'scroll', scrollSnapType: 'y mandatory', scrollPaddingTop: ITEM_H * PADCOUNT }}>
+        {allItems.map((v, i) => (
+          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', scrollSnapAlign: 'start', fontSize: 20, fontWeight: v === selected ? 700 : 400, color: v === selected ? 'var(--primary)' : 'var(--text-3)', userSelect: 'none' }}>
+            {v !== null ? String(v).padStart(2, '0') : ''}
           </div>
-        </div>,
-        document.body
-      )}
-    </>
+        ))}
+      </div>
+    </div>
   );
 }
 
-function TimeField({ value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [temp, setTemp] = useState(value);
-  const handleOpen = () => { setTemp(value); setOpen(true); };
-  const handleConfirm = () => { onChange(temp); setOpen(false); };
-  const handleCancel = () => setOpen(false);
-  return (
-    <>
-      <div className="form-input" onClick={handleOpen} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>
-        {value || '시간 선택'}
-      </div>
-      {open && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end' }} onClick={handleCancel}>
-          <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '16px 16px 0 0', paddingBottom: 'env(safe-area-inset-bottom, 16px)' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-              <button onClick={handleCancel} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer' }}>취소</button>
-              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>시간 선택</span>
-              <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer' }}>확인</button>
+function CalendarPicker({ date, time, showTime, onClose, onConfirm }) {
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  const initYear = date ? parseInt(date.slice(0,4)) : today.getFullYear();
+  const initMonth = date ? parseInt(date.slice(5,7)) - 1 : today.getMonth();
+  const initH = time ? parseInt(time.slice(0,2)) : 9;
+  const initMin = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
+  const [viewYear, setViewYear] = useState(initYear);
+  const [viewMonth, setViewMonth] = useState(initMonth);
+  const [selDate, setSelDate] = useState(date || '');
+  const [selHour, setSelHour] = useState(initH);
+  const [selMinute, setSelMinute] = useState(initMin);
+  const WD = ['일','월','화','수','목','금','토'];
+  const MO = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  const hours = Array.from({length: 24}, (_, i) => i);
+  const minutes = Array.from({length: 12}, (_, i) => i * 5);
+  const prevMonth = () => { if (viewMonth === 0) { setViewYear(y => y-1); setViewMonth(11); } else setViewMonth(m => m-1); };
+  const nextMonth = () => { if (viewMonth === 11) { setViewYear(y => y+1); setViewMonth(0); } else setViewMonth(m => m+1); };
+  const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth+1, 0).getDate();
+  const cells = [...Array(firstDow).fill(null), ...Array.from({length: daysInMonth}, (_, i) => i+1)];
+  const handleDayClick = (d) => setSelDate(`${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
+  const handleConfirm = () => {
+    if (!selDate) return;
+    onConfirm(selDate, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
+  };
+  const fmtSel = () => {
+    if (!selDate) return '날짜를 선택하세요';
+    const [y, m, d] = selDate.split('-').map(Number);
+    return `${y}년 ${m}월 ${d}일 (${WD[new Date(y, m-1, d).getDay()]})`;
+  };
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
+      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+          <button onClick={onClose} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>취소</button>
+          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜{showTime ? '/시간' : ''} 선택</span>
+          <button onClick={handleConfirm} style={{ fontSize: 16, color: selDate ? 'var(--primary)' : 'var(--text-4)', fontWeight: 700, background: 'none', border: 'none', cursor: selDate ? 'pointer' : 'default', padding: '4px 8px' }}>확인</button>
+        </div>
+        <div style={{ overflowY: 'auto', flex: 1 }}>
+          <div style={{ padding: '14px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: selDate ? 'var(--primary)' : 'var(--text-4)' }}>{fmtSel()}</div>
+            {showTime && <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-1)', marginTop: 4 }}>{String(selHour).padStart(2,'0')} : {String(selMinute).padStart(2,'0')}</div>}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
+            <button onClick={prevMonth} style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--bg)', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
+            <span style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)' }}>{viewYear}년 {MO[viewMonth]}</span>
+            <button onClick={nextMonth} style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--bg)', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>›</button>
+          </div>
+          <div style={{ padding: '0 12px 16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', marginBottom: 4 }}>
+              {WD.map((wd, i) => <div key={wd} style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, padding: '4px 0', color: i === 0 ? '#EF4444' : i === 6 ? '#3B82F6' : 'var(--text-3)' }}>{wd}</div>)}
             </div>
-            <div style={{ padding: '20px', display: 'flex', justifyContent: 'center' }}>
-              <input type="time" value={temp} onChange={e => setTemp(e.target.value)} style={{ fontSize: 16, padding: '10px 12px', borderRadius: 8, border: '1.5px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', width: '100%', maxWidth: 320 }} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2 }}>
+              {cells.map((d, i) => {
+                if (!d) return <div key={`e${i}`} />;
+                const dStr = `${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                const isSel = dStr === selDate;
+                const isToday = dStr === todayStr;
+                const dow = (firstDow + d - 1) % 7;
+                return (
+                  <div key={d} onClick={() => handleDayClick(d)} style={{ aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', fontSize: 14, fontWeight: isSel || isToday ? 700 : 400, cursor: 'pointer', background: isSel ? 'var(--primary)' : isToday ? 'var(--primary-light)' : 'transparent', color: isSel ? '#fff' : isToday ? 'var(--primary)' : dow === 0 ? '#EF4444' : dow === 6 ? '#3B82F6' : 'var(--text-1)' }}>
+                    {d}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </div>,
-        document.body
-      )}
+          {showTime && (
+            <div style={{ borderTop: '1px solid var(--border)', padding: '16px 20px' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-3)', textAlign: 'center', marginBottom: 12 }}>시간 선택</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                <TimeDrum values={hours} selected={selHour} onChange={setSelHour} />
+                <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text-2)' }}>:</div>
+                <TimeDrum values={minutes} selected={selMinute} onChange={setSelMinute} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function DateTimeField({ date, time, onDateChange, onTimeChange }) {
+  const [open, setOpen] = useState(false);
+  const fmtDisplay = () => {
+    if (!date) return '날짜/시간 선택';
+    const [y, m, d] = date.split('-').map(Number);
+    const wd = ['일','월','화','수','목','금','토'][new Date(y, m-1, d).getDay()];
+    return `${m}/${d}(${wd}) ${time || '09:00'}`;
+  };
+  return (
+    <>
+      <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: date ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
+      {open && <CalendarPicker date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
     </>
   );
 }
@@ -358,15 +437,9 @@ function EditTodoModal({ todo, onClose, onSave }) {
             style={{ minHeight: 100, maxHeight: 200, resize: 'none', overflowY: 'auto' }}
           />
         </div>
-        <div className="form-row">
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">날짜</label>
-            <DateField value={form.dueDate} onChange={v => set('dueDate', v)} />
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">시간</label>
-            <TimeField value={form.dueTime} onChange={v => set('dueTime', v)} />
-          </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">날짜/시간</label>
+          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
       </div>
       <div className="modal-footer">
@@ -432,15 +505,9 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
             style={{ minHeight: 100, maxHeight: 200, resize: 'none', overflowY: 'auto' }}
           />
         </div>
-        <div className="form-row">
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">날짜</label>
-            <DateField value={form.dueDate} onChange={v => set('dueDate', v)} />
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">시간</label>
-            <TimeField value={form.dueTime} onChange={v => set('dueTime', v)} />
-          </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">날짜/시간</label>
+          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
       </div>
       <div className="modal-footer">
