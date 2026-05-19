@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+﻿import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import SwipeableModal from '../components/SwipeableModal';
@@ -366,38 +366,106 @@ function FileUploadField({ label, value, onChange, onClear, onView, isUploading 
   );
 }
 
-// ─── Calendar Date/Time Picker ────────────────────────────────────────────────
-function TimeDrum({ values, selected, onChange }) {
-  const ref = useRef(null);
-  const timerRef = useRef(null);
+// ─── iOS-style Drum Roll Picker ───────────────────────────────────────────────
+function ColWrap({ label, children }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      {children}
+      <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4, fontWeight: 600 }}>{label}</div>
+    </div>
+  );
+}
+
+function DrumColumn({ values, selected, onChange, width = 44, format }) {
   const ITEM_H = 44;
-  const PADCOUNT = 2;
-  const allItems = [...Array(PADCOUNT).fill(null), ...values, ...Array(PADCOUNT).fill(null)];
+  const CENTER = 2;
+  const containerRef = useRef(null);
+  const innerRef = useRef(null);
+  const drag = useRef({ isDragging: false, startY: 0, startOffset: 0, offset: 0 });
+  const cbRef = useRef(onChange);
+  const valRef = useRef(values);
+  const selRef = useRef(selected);
+  useEffect(() => { cbRef.current = onChange; });
+  useEffect(() => { valRef.current = values; });
+  useEffect(() => { selRef.current = selected; });
+
+  const fmt = format || (v => String(v).padStart(2, '0'));
+
+  const applyOffset = (offset, animate = false) => {
+    drag.current.offset = offset;
+    if (!innerRef.current) return;
+    innerRef.current.style.transition = animate ? 'transform 0.15s ease-out' : 'none';
+    innerRef.current.style.transform = `translateY(${offset}px)`;
+  };
+
+  const clampOffset = (offset) => {
+    const min = (CENTER - (valRef.current.length - 1)) * ITEM_H;
+    return Math.max(min, Math.min(CENTER * ITEM_H, offset));
+  };
+
+  const doSnap = () => {
+    const idx = Math.round((CENTER * ITEM_H - drag.current.offset) / ITEM_H);
+    const clamped = Math.max(0, Math.min(valRef.current.length - 1, idx));
+    applyOffset((CENTER - clamped) * ITEM_H, true);
+    if (valRef.current[clamped] !== selRef.current) cbRef.current(valRef.current[clamped]);
+  };
 
   useEffect(() => {
     const idx = values.indexOf(selected);
-    if (ref.current && idx >= 0) ref.current.scrollTop = idx * ITEM_H;
+    applyOffset((CENTER - (idx >= 0 ? idx : 0)) * ITEM_H);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleScroll = () => {
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (!ref.current) return;
-      const idx = Math.round(ref.current.scrollTop / ITEM_H);
-      const clamped = Math.min(values.length - 1, Math.max(0, idx));
-      if (values[clamped] !== selected) onChange(values[clamped]);
-    }, 100);
-  };
+  useEffect(() => {
+    if (drag.current.isDragging) return;
+    const idx = values.indexOf(selected);
+    if (idx >= 0) applyOffset((CENTER - idx) * ITEM_H, true);
+  }, [selected, values]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const getY = (e) => e.touches ? e.touches[0].clientY : e.clientY;
+    const onDown = (e) => {
+      drag.current.isDragging = true;
+      drag.current.startY = getY(e);
+      drag.current.startOffset = drag.current.offset;
+      if (innerRef.current) innerRef.current.style.transition = 'none';
+    };
+    const onMove = (e) => {
+      if (!drag.current.isDragging) return;
+      if (e.cancelable) e.preventDefault();
+      applyOffset(clampOffset(drag.current.startOffset + getY(e) - drag.current.startY));
+    };
+    const onUp = () => {
+      if (!drag.current.isDragging) return;
+      drag.current.isDragging = false;
+      doSnap();
+    };
+    el.addEventListener('mousedown', onDown);
+    el.addEventListener('touchstart', onDown, { passive: true });
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('touchend', onUp);
+    return () => {
+      el.removeEventListener('mousedown', onDown);
+      el.removeEventListener('touchstart', onDown);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('touchend', onUp);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div style={{ position: 'relative', width: 72, height: ITEM_H * (PADCOUNT * 2 + 1), overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', left: 4, right: 4, top: ITEM_H * PADCOUNT, height: ITEM_H, background: 'var(--primary-light)', border: '1.5px solid var(--primary)', borderRadius: 8, pointerEvents: 'none', zIndex: 1 }} />
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: ITEM_H * PADCOUNT, background: 'linear-gradient(to bottom, var(--surface) 30%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: ITEM_H * PADCOUNT, background: 'linear-gradient(to top, var(--surface) 30%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
-      <div ref={ref} onScroll={handleScroll} style={{ height: '100%', overflowY: 'scroll', scrollSnapType: 'y mandatory', scrollPaddingTop: ITEM_H * PADCOUNT }}>
-        {allItems.map((v, i) => (
-          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', scrollSnapAlign: 'start', fontSize: 20, fontWeight: v === selected ? 700 : 400, color: v === selected ? 'var(--primary)' : 'var(--text-3)', userSelect: 'none' }}>
-            {v !== null ? String(v).padStart(2, '0') : ''}
+    <div ref={containerRef} style={{ position: 'relative', width, height: ITEM_H * 5, overflow: 'hidden', cursor: 'ns-resize', userSelect: 'none', touchAction: 'none' }}>
+      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'var(--bg)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', borderRadius: 6, pointerEvents: 'none', zIndex: 1 }} />
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(var(--surface) 20%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
+      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(transparent, var(--surface) 80%)', pointerEvents: 'none', zIndex: 2 }} />
+      <div ref={innerRef} style={{ position: 'absolute', left: 0, right: 0, willChange: 'transform' }}>
+        {values.map((v, i) => (
+          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: v === selected ? 600 : 400, color: v === selected ? 'var(--text-1)' : 'var(--text-3)' }}>
+            {fmt(v)}
           </div>
         ))}
       </div>
@@ -405,84 +473,65 @@ function TimeDrum({ values, selected, onChange }) {
   );
 }
 
-function CalendarPicker({ date, time, showTime, onClose, onConfirm }) {
+function IosPickerModal({ date, time, showTime, onClose, onConfirm }) {
   const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
-  const initYear = date ? parseInt(date.slice(0,4)) : today.getFullYear();
-  const initMonth = date ? parseInt(date.slice(5,7)) - 1 : today.getMonth();
-  const initH = time ? parseInt(time.slice(0,2)) : 9;
-  const initMin = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
-  const [viewYear, setViewYear] = useState(initYear);
-  const [viewMonth, setViewMonth] = useState(initMonth);
-  const [selDate, setSelDate] = useState(date || '');
-  const [selHour, setSelHour] = useState(initH);
-  const [selMinute, setSelMinute] = useState(initMin);
-  const WD = ['일','월','화','수','목','금','토'];
-  const MO = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
-  const hours = Array.from({length: 24}, (_, i) => i);
+  const y0   = date ? parseInt(date.slice(0,4))  : today.getFullYear();
+  const m0   = date ? parseInt(date.slice(5,7))  : today.getMonth() + 1;
+  const d0   = date ? parseInt(date.slice(8,10)) : today.getDate();
+  const h0   = time ? parseInt(time.slice(0,2))  : 9;
+  const min0 = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
+
+  const [selYear, setSelYear]     = useState(y0);
+  const [selMonth, setSelMonth]   = useState(m0);
+  const [selDay, setSelDay]       = useState(d0);
+  const [selHour, setSelHour]     = useState(h0);
+  const [selMinute, setSelMinute] = useState(min0);
+
+  const baseYear = today.getFullYear();
+  const years   = Array.from({length: 14}, (_, i) => baseYear - 3 + i);
+  const months  = Array.from({length: 12}, (_, i) => i + 1);
+  const maxDay  = new Date(selYear, selMonth, 0).getDate();
+  const days    = Array.from({length: maxDay}, (_, i) => i + 1);
+  const hours   = Array.from({length: 24}, (_, i) => i);
   const minutes = Array.from({length: 12}, (_, i) => i * 5);
-  const prevMonth = () => { if (viewMonth === 0) { setViewYear(y => y-1); setViewMonth(11); } else setViewMonth(m => m-1); };
-  const nextMonth = () => { if (viewMonth === 11) { setViewYear(y => y+1); setViewMonth(0); } else setViewMonth(m => m+1); };
-  const firstDow = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth+1, 0).getDate();
-  const cells = [...Array(firstDow).fill(null), ...Array.from({length: daysInMonth}, (_, i) => i+1)];
-  const handleDayClick = (d) => setSelDate(`${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
-  const handleConfirm = () => {
-    if (!selDate) return;
-    onConfirm(selDate, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
-  };
+
+  useEffect(() => {
+    if (selDay > maxDay) setSelDay(maxDay);
+  }, [selYear, selMonth, maxDay]);
+
+  const WD = ['일','월','화','수','목','금','토'];
   const fmtSel = () => {
-    if (!selDate) return '날짜를 선택하세요';
-    const [y, m, d] = selDate.split('-').map(Number);
-    return `${y}년 ${m}월 ${d}일 (${WD[new Date(y, m-1, d).getDay()]})`;
+    const dow = new Date(selYear, selMonth - 1, selDay).getDay();
+    let s = `${selYear}년 ${selMonth}월 ${selDay}일 (${WD[dow]})`;
+    if (showTime) s += ` ${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}`;
+    return s;
   };
+
+  const handleConfirm = () => {
+    const dateStr = `${selYear}-${String(selMonth).padStart(2,'0')}-${String(selDay).padStart(2,'0')}`;
+    onConfirm(dateStr, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
+  };
+
   return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
-      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)' }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
           <button onClick={onClose} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>취소</button>
           <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜{showTime ? '/시간' : ''} 선택</span>
-          <button onClick={handleConfirm} style={{ fontSize: 16, color: selDate ? 'var(--primary)' : 'var(--text-4)', fontWeight: 700, background: 'none', border: 'none', cursor: selDate ? 'pointer' : 'default', padding: '4px 8px' }}>확인</button>
+          <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>확인</button>
         </div>
-        <div style={{ overflowY: 'auto', flex: 1 }}>
-          <div style={{ padding: '14px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center' }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: selDate ? 'var(--primary)' : 'var(--text-4)' }}>{fmtSel()}</div>
-            {showTime && <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-1)', marginTop: 4 }}>{String(selHour).padStart(2,'0')} : {String(selMinute).padStart(2,'0')}</div>}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
-            <button onClick={prevMonth} style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--bg)', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
-            <span style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)' }}>{viewYear}년 {MO[viewMonth]}</span>
-            <button onClick={nextMonth} style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--bg)', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>›</button>
-          </div>
-          <div style={{ padding: '0 12px 16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', marginBottom: 4 }}>
-              {WD.map((wd, i) => <div key={wd} style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, padding: '4px 0', color: i === 0 ? '#EF4444' : i === 6 ? '#3B82F6' : 'var(--text-3)' }}>{wd}</div>)}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2 }}>
-              {cells.map((d, i) => {
-                if (!d) return <div key={`e${i}`} />;
-                const dStr = `${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-                const isSel = dStr === selDate;
-                const isToday = dStr === todayStr;
-                const dow = (firstDow + d - 1) % 7;
-                return (
-                  <div key={d} onClick={() => handleDayClick(d)} style={{ aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', fontSize: 14, fontWeight: isSel || isToday ? 700 : 400, cursor: 'pointer', background: isSel ? 'var(--primary)' : isToday ? 'var(--primary-light)' : 'transparent', color: isSel ? '#fff' : isToday ? 'var(--primary)' : dow === 0 ? '#EF4444' : dow === 6 ? '#3B82F6' : 'var(--text-1)' }}>
-                    {d}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          {showTime && (
-            <div style={{ borderTop: '1px solid var(--border)', padding: '16px 20px' }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-3)', textAlign: 'center', marginBottom: 12 }}>시간 선택</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-                <TimeDrum values={hours} selected={selHour} onChange={setSelHour} />
-                <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text-2)' }}>:</div>
-                <TimeDrum values={minutes} selected={selMinute} onChange={setSelMinute} />
-              </div>
-            </div>
-          )}
+        <div style={{ padding: '10px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center', fontSize: 15, fontWeight: 700, color: 'var(--primary)' }}>
+          {fmtSel()}
+        </div>
+        <div style={{ padding: '8px 0 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <ColWrap label="년"><DrumColumn values={years} selected={selYear} onChange={setSelYear} width={64} format={v => String(v)} /></ColWrap>
+          <ColWrap label="월"><DrumColumn values={months} selected={selMonth} onChange={setSelMonth} width={44} /></ColWrap>
+          <ColWrap label="일"><DrumColumn values={days} selected={selDay} onChange={setSelDay} width={44} /></ColWrap>
+          {showTime && <>
+            <div style={{ width: 12 }} />
+            <ColWrap label="시"><DrumColumn values={hours} selected={selHour} onChange={setSelHour} width={44} /></ColWrap>
+            <ColWrap label="분"><DrumColumn values={minutes} selected={selMinute} onChange={setSelMinute} width={44} /></ColWrap>
+          </>}
         </div>
       </div>
     </div>,
@@ -501,7 +550,7 @@ function DateTimeField({ date, time, onDateChange, onTimeChange }) {
   return (
     <>
       <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: date ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <CalendarPicker date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
+      {open && <IosPickerModal date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
     </>
   );
 }
@@ -517,7 +566,7 @@ function DateOnlyField({ value, onChange }) {
   return (
     <>
       <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <CalendarPicker date={value} showTime={false} onClose={() => setOpen(false)} onConfirm={(d) => { onChange(d); setOpen(false); }} />}
+      {open && <IosPickerModal date={value} showTime={false} onClose={() => setOpen(false)} onConfirm={(d) => { onChange(d); setOpen(false); }} />}
     </>
   );
 }
