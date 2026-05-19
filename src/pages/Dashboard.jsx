@@ -501,7 +501,7 @@ function EditTodoModal({ todo, onClose, onSave }) {
 
 // ─── Add Todo Modal ───────────────────────────────────────────────────────────
 function AddTodoModal({ companies, sites, onClose, onSave }) {
-  const [companyName, setCompanyName] = useState(companies[0]?.name || '');
+  const [companyName, setCompanyName] = useState('TO DO');
   const [siteId, setSiteId] = useState('');
   const [form, setForm] = useState({ content: '', dueDate: '', dueTime: '' });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
@@ -517,9 +517,12 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
 
   const handleSave = () => {
     if (!form.content.trim()) return alert('할 일 내용을 입력하세요');
-    const site = sites.find(s => s.id === siteId) || companySites[0];
-    if (!site) return alert('현장을 선택하세요');
-    onSave({ ...form, siteId: site.id, siteName: site.siteName, companyName: site.companyName });
+    if (companyName === 'TO DO') {
+      onSave({ ...form, siteId: '', siteName: '', companyName: 'TO DO' });
+    } else {
+      const site = sites.find(s => s.id === siteId);
+      onSave({ ...form, siteId: site?.id || '', siteName: site?.siteName || '', companyName });
+    }
     onClose();
   };
 
@@ -533,13 +536,14 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">업체</label>
           <select className="form-input" value={companyName} onChange={e => { setCompanyName(e.target.value); setSiteId(''); }}>
+            <option value="TO DO">TO DO</option>
             {companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
           </select>
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">현장</label>
           <select className="form-input" value={siteId} onChange={e => setSiteId(e.target.value)}>
-            <option value="">현장 선택</option>
+            <option value="">선택 안함</option>
             {companySites.map(s => <option key={s.id} value={s.id}>{s.siteName}</option>)}
           </select>
         </div>
