@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import {
-  collection, doc, onSnapshot, addDoc, setDoc, deleteDoc, query, orderBy,
+  collection, doc, onSnapshot, addDoc, setDoc, deleteDoc, query, orderBy, writeBatch,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
+import { db, storage } from '../firebase';
 
 const DataContext = createContext(null);
 
@@ -19,14 +20,12 @@ export function DataProvider({ children }) {
   const [sites, setSites]         = useState([]);
   const [companies, setCompanies] = useState([]);
   const [todos, setTodos]         = useState([]);
+  const [notes, setNotes]         = useState([]);
   const [loading, setLoading]     = useState(true);
-  const [syncStatus, setSyncStatus] = useState('loading');
-  const [lastSync, setLastSync]   = useState(null);
   const [toast, setToast]         = useState(null);
 
   const toastTimer = useRef(null);
-  // Track how many collections have received their first snapshot
-  const readyCount = useRef(0);
+  const readySet = useRef(new Set());
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -34,7 +33,6 @@ export function DataProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(null), 2500);
   }, []);
 
-  // Load from localStorage immediately so UI isn't blank while Firestore connects
   useEffect(() => {
     const cache = readCache();
     if (cache?.sites?.length || cache?.companies?.length) {
@@ -45,15 +43,10 @@ export function DataProvider({ children }) {
     }
   }, []);
 
-  // Real-time Firestore listeners
   useEffect(() => {
-    const onReady = () => {
-      readyCount.current += 1;
-      if (readyCount.current >= 3) {
-        setLoading(false);
-        setSyncStatus('ok');
-        setLastSync(new Date());
-      }
+    const markReady = (key) => {
+      readySet.current.add(key);
+      if (readySet.current.size >= 3) setLoading(false);
     };
 
     let latestSites     = [];
@@ -66,9 +59,8 @@ export function DataProvider({ children }) {
         latestCompanies = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         setCompanies(latestCompanies);
         writeCache(latestSites, latestCompanies, latestTodos);
-        onReady();
+        markReady('companies');
       },
-      () => setSyncStatus('error'),
     );
 
     const unsubSites = onSnapshot(
@@ -77,9 +69,8 @@ export function DataProvider({ children }) {
         latestSites = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         setSites(latestSites);
         writeCache(latestSites, latestCompanies, latestTodos);
-        onReady();
+        markReady('sites');
       },
-      () => setSyncStatus('error'),
     );
 
     const unsubTodos = onSnapshot(
@@ -88,9 +79,8 @@ export function DataProvider({ children }) {
         latestTodos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         setTodos(latestTodos);
         writeCache(latestSites, latestCompanies, latestTodos);
-        onReady();
+        markReady('todos');
       },
-      () => setSyncStatus('error'),
     );
 
     return () => {
@@ -100,13 +90,13 @@ export function DataProvider({ children }) {
     };
   }, []);
 
-  // loadData: re-trigger sync status indicator (listeners are always live)
-  const loadData = useCallback(() => {
-    setSyncStatus('loading');
-    setTimeout(() => {
-      setSyncStatus('ok');
-      setLastSync(new Date());
-    }, 500);
+  // Notes listener — separate, doesn't affect loading state
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'notes'), orderBy('createdAt', 'desc')),
+      (snap) => setNotes(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    );
+    return () => unsub();
   }, []);
 
   // ─── Companies CRUD ────────────────────────────────────────────────────────
@@ -132,10 +122,24 @@ export function DataProvider({ children }) {
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
 
+  // ─── Storage helper ────────────────────────────────────────────────────────
+  const uploadSiteImage = useCallback(async (siteId, field, file) => {
+    const ext = file.name.split('.').pop() || 'jpg';
+    const path = `sites/${siteId}/${field}/${Date.now()}.${ext}`;
+    const fileRef = storageRef(storage, path);
+    await uploadBytes(fileRef, file);
+    return await getDownloadURL(fileRef);
+  }, []);
+
   // ─── Sites CRUD ────────────────────────────────────────────────────────────
   const addSite = useCallback(async (data) => {
+    const { _siteId, ...rest } = data;
     try {
-      await addDoc(collection(db, 'sites'), { ...data, createdAt: Date.now() });
+      if (_siteId) {
+        await setDoc(doc(db, 'sites', _siteId), { ...rest, createdAt: Date.now() });
+      } else {
+        await addDoc(collection(db, 'sites'), { ...rest, createdAt: Date.now() });
+      }
       showToast('현장이 추가되었습니다');
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
@@ -148,11 +152,32 @@ export function DataProvider({ children }) {
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
 
+  const updateSitesOrder = useCallback(async (updates) => {
+    try {
+      const batch = writeBatch(db);
+      updates.forEach(({ id, order }) => {
+        batch.set(doc(db, 'sites', id), { order }, { merge: true });
+      });
+      await batch.commit();
+    } catch {}
+  }, []);
+
   const deleteSite = useCallback(async (id) => {
     try {
       await deleteDoc(doc(db, 'sites', id));
       showToast('현장이 삭제되었습니다');
-    } catch { showToast('오류가 발생했습니다'); }
+    } catch { showToast('오류가 발생했습니다'); return; }
+    try {
+      const folder = storageRef(storage, `sites/${id}`);
+      const deleteFolder = async (folderRef) => {
+        const list = await listAll(folderRef);
+        await Promise.all([
+          ...list.items.map(item => deleteObject(item).catch(() => {})),
+          ...list.prefixes.map(prefix => deleteFolder(prefix)),
+        ]);
+      };
+      await deleteFolder(folder);
+    } catch {}
   }, [showToast]);
 
   // ─── Todos CRUD ────────────────────────────────────────────────────────────
@@ -186,13 +211,58 @@ export function DataProvider({ children }) {
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
 
+  // ─── Notes CRUD ────────────────────────────────────────────────────────────
+  const addNote = useCallback(async (data) => {
+    try {
+      await addDoc(collection(db, 'notes'), { ...data, createdAt: Date.now(), updatedAt: Date.now() });
+      showToast('메모가 추가되었습니다');
+    } catch { showToast('오류가 발생했습니다'); }
+  }, [showToast]);
+
+  const editNote = useCallback(async (data) => {
+    const { id, ...rest } = data;
+    try {
+      await setDoc(doc(db, 'notes', id), { ...rest, updatedAt: Date.now() }, { merge: true });
+      showToast('메모가 수정되었습니다');
+    } catch { showToast('오류가 발생했습니다'); }
+  }, [showToast]);
+
+  const deleteNote = useCallback(async (id) => {
+    try {
+      await deleteDoc(doc(db, 'notes', id));
+      showToast('메모가 삭제되었습니다');
+    } catch { showToast('오류가 발생했습니다'); }
+  }, [showToast]);
+
+  // ─── 수금예정 → 수금완료 일괄 마이그레이션 (최초 1회) ─────────────────────────
+  useEffect(() => {
+    if (sites.length === 0) return;
+    if (localStorage.getItem('migration_sugeumStatus_v1')) return;
+    const targets = sites.filter(s => s.status === '수금예정');
+    if (targets.length === 0) {
+      localStorage.setItem('migration_sugeumStatus_v1', '1');
+      return;
+    }
+    Promise.all(
+      targets.map(site => {
+        const { id, ...rest } = site;
+        return setDoc(doc(db, 'sites', id), { ...rest, status: '수금완료' }, { merge: true });
+      })
+    ).then(() => localStorage.setItem('migration_sugeumStatus_v1', '1'))
+     .catch(() => {});
+  }, [sites]);
+
+  const refresh = useCallback(() => new Promise(resolve => setTimeout(resolve, 800)), []);
+
   return (
     <DataContext.Provider value={{
-      sites, companies, todos, loading, syncStatus, lastSync, toast,
-      loadData, showToast,
-      addSite, updateSite, deleteSite,
+      sites, companies, todos, notes, loading, toast,
+      showToast, refresh,
+      uploadSiteImage,
+      addSite, updateSite, updateSitesOrder, deleteSite,
       addCompany, updateCompany, deleteCompany,
       addTodo, toggleTodo, editTodo, deleteTodo,
+      addNote, editNote, deleteNote,
     }}>
       {children}
     </DataContext.Provider>

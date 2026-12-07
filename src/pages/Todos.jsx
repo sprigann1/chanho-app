@@ -226,192 +226,23 @@ function NotesSection({ notes, addNote, editNote, deleteNote }) {
   );
 }
 
-// ─── iOS-style Drum Roll Picker ───────────────────────────────────────────────
-function ColWrap({ label, children }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      {children}
-      <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4, fontWeight: 600 }}>{label}</div>
-    </div>
-  );
-}
-
-function DrumColumn({ values, selected, onChange, width = 44, format }) {
-  const ITEM_H = 44;
-  const CENTER = 2;
-  const containerRef = useRef(null);
-  const innerRef = useRef(null);
-  const drag = useRef({ isDragging: false, startY: 0, startOffset: 0, offset: 0 });
-  const cbRef = useRef(onChange);
-  const valRef = useRef(values);
-  const selRef = useRef(selected);
-  useEffect(() => { cbRef.current = onChange; });
-  useEffect(() => { valRef.current = values; });
-  useEffect(() => { selRef.current = selected; });
-
-  const fmt = format || (v => String(v).padStart(2, '0'));
-
-  const applyOffset = (offset, animate = false) => {
-    drag.current.offset = offset;
-    if (!innerRef.current) return;
-    innerRef.current.style.transition = animate ? 'transform 0.15s ease-out' : 'none';
-    innerRef.current.style.transform = `translateY(${offset}px)`;
-  };
-
-  const clampOffset = (offset) => {
-    const min = (CENTER - (valRef.current.length - 1)) * ITEM_H;
-    return Math.max(min, Math.min(CENTER * ITEM_H, offset));
-  };
-
-  const doSnap = () => {
-    const idx = Math.round((CENTER * ITEM_H - drag.current.offset) / ITEM_H);
-    const clamped = Math.max(0, Math.min(valRef.current.length - 1, idx));
-    applyOffset((CENTER - clamped) * ITEM_H, true);
-    if (valRef.current[clamped] !== selRef.current) cbRef.current(valRef.current[clamped]);
-  };
-
-  useEffect(() => {
-    const idx = values.indexOf(selected);
-    applyOffset((CENTER - (idx >= 0 ? idx : 0)) * ITEM_H);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (drag.current.isDragging) return;
-    const idx = values.indexOf(selected);
-    if (idx >= 0) applyOffset((CENTER - idx) * ITEM_H, true);
-  }, [selected, values]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const getY = (e) => e.touches ? e.touches[0].clientY : e.clientY;
-    const onDown = (e) => {
-      drag.current.isDragging = true;
-      drag.current.startY = getY(e);
-      drag.current.startOffset = drag.current.offset;
-      if (innerRef.current) innerRef.current.style.transition = 'none';
-    };
-    const onMove = (e) => {
-      if (!drag.current.isDragging) return;
-      if (e.cancelable) e.preventDefault();
-      applyOffset(clampOffset(drag.current.startOffset + getY(e) - drag.current.startY));
-    };
-    const onUp = () => {
-      if (!drag.current.isDragging) return;
-      drag.current.isDragging = false;
-      doSnap();
-    };
-    el.addEventListener('mousedown', onDown);
-    el.addEventListener('touchstart', onDown, { passive: true });
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('touchmove', onMove, { passive: false });
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchend', onUp);
-    return () => {
-      el.removeEventListener('mousedown', onDown);
-      el.removeEventListener('touchstart', onDown);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('touchmove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchend', onUp);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative', width, height: ITEM_H * 5, overflow: 'hidden', cursor: 'ns-resize', userSelect: 'none', touchAction: 'none' }}>
-      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'transparent', borderTop: '2px solid var(--primary)', borderBottom: '2px solid var(--primary)', borderRadius: 0, pointerEvents: 'none', zIndex: 1 }} />
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(var(--surface) 20%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(transparent, var(--surface) 80%)', pointerEvents: 'none', zIndex: 2 }} />
-      <div ref={innerRef} style={{ position: 'absolute', left: 0, right: 0, willChange: 'transform' }}>
-        {values.map((v, i) => (
-          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: v === selected ? 600 : 400, color: v === selected ? 'var(--text-1)' : 'var(--text-3)' }}>
-            {fmt(v)}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function IosPickerModal({ date, time, showTime, onClose, onConfirm }) {
-  const today = new Date();
-  const y0   = date ? parseInt(date.slice(0,4))  : today.getFullYear();
-  const m0   = date ? parseInt(date.slice(5,7))  : today.getMonth() + 1;
-  const d0   = date ? parseInt(date.slice(8,10)) : today.getDate();
-  const h0   = time ? parseInt(time.slice(0,2))  : 9;
-  const min0 = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
-
-  const [selYear, setSelYear]     = useState(y0);
-  const [selMonth, setSelMonth]   = useState(m0);
-  const [selDay, setSelDay]       = useState(d0);
-  const [selHour, setSelHour]     = useState(h0);
-  const [selMinute, setSelMinute] = useState(min0);
-
-  const baseYear = today.getFullYear();
-  const years   = Array.from({length: 14}, (_, i) => baseYear - 3 + i);
-  const months  = Array.from({length: 12}, (_, i) => i + 1);
-  const maxDay  = new Date(selYear, selMonth, 0).getDate();
-  const days    = Array.from({length: maxDay}, (_, i) => i + 1);
-  const hours   = Array.from({length: 24}, (_, i) => i);
-  const minutes = Array.from({length: 12}, (_, i) => i * 5);
-
-  useEffect(() => {
-    if (selDay > maxDay) setSelDay(maxDay);
-  }, [selYear, selMonth, maxDay]);
-
-  const WD = ['일','월','화','수','목','금','토'];
-  const fmtSel = () => {
-    const dow = new Date(selYear, selMonth - 1, selDay).getDay();
-    let s = `${selYear}년 ${selMonth}월 ${selDay}일 (${WD[dow]})`;
-    if (showTime) s += ` ${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}`;
-    return s;
-  };
-
-  const handleConfirm = () => {
-    const dateStr = `${selYear}-${String(selMonth).padStart(2,'0')}-${String(selDay).padStart(2,'0')}`;
-    onConfirm(dateStr, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
-  };
-
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
-      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-          <button onClick={onClose} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>취소</button>
-          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜{showTime ? '/시간' : ''} 선택</span>
-          <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>확인</button>
-        </div>
-        <div style={{ padding: '10px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center', fontSize: 15, fontWeight: 700, color: 'var(--primary)' }}>
-          {fmtSel()}
-        </div>
-        <div style={{ padding: '8px 0 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <ColWrap label="년"><DrumColumn values={years} selected={selYear} onChange={setSelYear} width={64} format={v => String(v)} /></ColWrap>
-          <ColWrap label="월"><DrumColumn values={months} selected={selMonth} onChange={setSelMonth} width={44} /></ColWrap>
-          <ColWrap label="일"><DrumColumn values={days} selected={selDay} onChange={setSelDay} width={44} /></ColWrap>
-          {showTime && <>
-            <div style={{ width: 12 }} />
-            <ColWrap label="시"><DrumColumn values={hours} selected={selHour} onChange={setSelHour} width={44} /></ColWrap>
-            <ColWrap label="분"><DrumColumn values={minutes} selected={selMinute} onChange={setSelMinute} width={44} /></ColWrap>
-          </>}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
+// ─── DateTime Field ───────────────────────────────────────────────────────────
 function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const [open, setOpen] = useState(false);
-  const fmtDisplay = () => {
-    if (!date) return '날짜/시간 선택';
-    const [y, m, d] = date.split('-').map(Number);
-    const wd = ['일','월','화','수','목','금','토'][new Date(y, m-1, d).getDay()];
-    return `${m}/${d}(${wd}) ${time || '09:00'}`;
-  };
+  const combined = date ? `${date}T${time || '09:00'}` : '';
   return (
-    <>
-      <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: date ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <IosPickerModal date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
-    </>
+    <input
+      type="datetime-local"
+      className="form-input"
+      value={combined}
+      onChange={e => {
+        const v = e.target.value;
+        if (!v) { onDateChange(''); onTimeChange(''); return; }
+        const [d, t] = v.split('T');
+        onDateChange(d || '');
+        onTimeChange(t ? t.slice(0, 5) : '');
+      }}
+      style={{ minHeight: 42, fontSize: 16 }}
+    />
   );
 }
 

@@ -19,29 +19,27 @@ export default function SplashScreen({ onRemove }) {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 9999,
-        background: '#2D2D2D',
-        display: 'flex', flexDirection: 'column',
+        background: '#ffffff',
+        display: 'flex',
         alignItems: 'center', justifyContent: 'center',
         opacity: hiding ? 0 : 1,
         transition: 'opacity 0.4s ease-out',
+        willChange: 'opacity',
       }}
       onTransitionEnd={handleTransitionEnd}
     >
-      <svg width="80" height="80" viewBox="0 0 80 80" fill="none">
-        <rect x="2" y="2" width="76" height="76" rx="3" stroke="white" strokeWidth="2"/>
-        <line x1="40" y1="2" x2="40" y2="78" stroke="white" strokeWidth="2"/>
-        <line x1="2" y1="40" x2="78" y2="40" stroke="white" strokeWidth="2"/>
-      </svg>
-      <div style={{
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: 300,
-        letterSpacing: '0.2em',
-        marginTop: 16,
-        fontFamily: "'Pretendard', -apple-system, sans-serif",
-      }}>
-        보운창호
-      </div>
+      <img
+        src="/icon-512x512.png"
+        alt="보운창호"
+        style={{
+          width: 180,
+          height: 180,
+          objectFit: 'contain',
+          display: 'block',
+          transform: 'none',
+          transition: 'none',
+        }}
+      />
     </div>
   );
 }

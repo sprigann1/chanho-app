@@ -42,31 +42,31 @@
 }
 
 [data-theme="dark"] {
-  --primary:       #4f7cff;
-  --primary-light: #1a2340;
-  --primary-dark:  #3a5fd0;
+  --primary:       #6B8FFF;
+  --primary-light: #1D2845;
+  --primary-dark:  #4A68D8;
 
-  --green:         #00d47e;
-  --green-light:   #0d2218;
+  --green:         #1EC87A;
+  --green-light:   #102A1E;
 
-  --orange:        #ff9f0a;
-  --orange-light:  #231800;
+  --orange:        #FCAC35;
+  --orange-light:  #2A1D00;
 
-  --red:           #ff5249;
-  --red-light:     #2a1518;
+  --red:           #F5827A;
+  --red-light:     #301A1D;
 
-  --purple:        #a78bfa;
-  --purple-light:  #1e1040;
+  --purple:        #B09AFA;
+  --purple-light:  #231348;
 
-  --bg:            #0f1117;
-  --surface:       #1a1d26;
-  --border:        #2e3350;
+  --bg:            #121212;
+  --surface:       #1E2130;
+  --border:        #333852;
   --overlay-bg:    rgba(0, 0, 0, 0.72);
 
-  --text-1:        #e8eaf6;
-  --text-2:        #b0b8d4;
-  --text-3:        #7b85a4;
-  --text-4:        #4a5278;
+  --text-1:        #F0F0F2;
+  --text-2:        #B5BDD0;
+  --text-3:        #7B85A4;
+  --text-4:        #4A5278;
 
   --shadow-sm:     0 1px 4px rgba(0, 0, 0, 0.4);
   --shadow:        0 2px 8px rgba(0, 0, 0, 0.5);
@@ -1020,6 +1020,11 @@ select.form-input {
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
+}
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 /* Toast */

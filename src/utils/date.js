@@ -1,3 +1,11 @@
+// Returns YYYY-MM-DD in device local timezone (avoids UTC offset bug from toISOString)
+export function toLocalDateStr(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 // Parses "YYYY-MM-DD" safely without timezone issues
 function parseDateStr(str) {
   if (!str || typeof str !== 'string') return null;

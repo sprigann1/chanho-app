@@ -1,0 +1,71 @@
+import { toLocalDateStr } from './date';
+
+// ─── 사춤현황 / 시공팀 ──────────────────────────────────────────────────────────
+export const SACHUM_OPTIONS = ['사춤예약', '사춤완료', '사춤없음'];
+export const SACHUM_STYLE = {
+  '사춤예약': { bg: '#EFF6FF', color: '#2563EB' },
+  '사춤완료': { bg: '#DCFCE7', color: '#16A34A' },
+  '사춤없음': { bg: '#F2F4F6', color: '#6B7280' },
+};
+
+export const TEAM_OPTIONS = ['병도', '진진', '정품', 'EM', '윈', '태성'];
+export const TEAM_STYLE = { bg: '#F5F3FF', color: '#7C3AED' };
+
+// ─── 실측지 / 견적서 이미지 (단일 → 복수 호환) ─────────────────────────────────
+// 기존 데이터(measureImageUrl 단일 필드)는 그대로 읽고, 새 데이터는 *Urls 배열을 사용
+export function getImageList(site, kind) {
+  const arr = site?.[`${kind}ImageUrls`];
+  if (Array.isArray(arr)) return arr.filter(Boolean);
+  const single = site?.[`${kind}ImageUrl`];
+  return single ? [single] : [];
+}
+
+export function getSiteImages(site) {
+  const label = (base, list, i) => (list.length > 1 ? `${base} ${i + 1}` : base);
+  const m = getImageList(site, 'measure');
+  const q = getImageList(site, 'quote');
+  return [
+    ...m.map((url, i) => ({ url, label: label('실측지', m, i), kind: 'measure' })),
+    ...q.map((url, i) => ({ url, label: label('견적서', q, i), kind: 'quote' })),
+  ];
+}
+
+// ─── 진행중 현장 정렬 규칙 ─────────────────────────────────────────────────────
+// 1. 실측일·시공일 중 가장 빠른 날짜 기준
+// 2. 같은 날짜면 실측일 우선
+// 3. 오늘 이전(이미 지난) 실측일은 무시
+export function scheduleKey(site, todayStr = toLocalDateStr()) {
+  const candidates = [];
+  if (site.measureDate && site.measureDate >= todayStr) {
+    candidates.push({ date: site.measureDate, rank: 0, time: site.measureTime || '' });
+  }
+  if (site.constructDate) {
+    candidates.push({ date: site.constructDate, rank: 1, time: site.constructTime || '' });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort(compareKey);
+  return candidates[0];
+}
+
+function compareKey(a, b) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  if (a.rank !== b.rank) return a.rank - b.rank;
+  return (a.time || '99:99').localeCompare(b.time || '99:99');
+}
+
+export function compareBySchedule(todayStr = toLocalDateStr()) {
+  return (a, b) => {
+    const ka = scheduleKey(a, todayStr);
+    const kb = scheduleKey(b, todayStr);
+    if (ka && kb) return compareKey(ka, kb);
+    if (ka) return -1;
+    if (kb) return 1;
+    return 0;
+  };
+}
+
+// ─── AS ───────────────────────────────────────────────────────────────────────
+export const AS_COLOR = '#EF4444';
+export function hasAS(site) {
+  return typeof site?.asContent === 'string' && site.asContent.trim() !== '';
+}

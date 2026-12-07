@@ -21,11 +21,25 @@ export default function SwipeableItem({ onDelete, children }) {
   const handleTouchMove = (e) => {
     const dx = e.touches[0].clientX - startX.current;
     const dy = e.touches[0].clientY - startY.current;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+
     if (direction.current === null) {
-      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-      direction.current = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+      if (absDx < 4 && absDy < 4) return;
+      // Horizontal item-swipe: deltaX > 20px AND deltaX >= 2 * deltaY
+      if (absDx > 20 && absDx >= absDy * 2) {
+        direction.current = 'h';
+      } else if (absDy > absDx) {
+        direction.current = 'v';
+      } else {
+        return;
+      }
     }
+
     if (direction.current !== 'h') return;
+
+    // Confirmed item swipe — block tab swipe propagation
+    e.stopPropagation();
     e.preventDefault();
     setOffsetX(Math.max(-DELETE_WIDTH, Math.min(0, startOffset.current + dx)));
   };
@@ -38,11 +52,12 @@ export default function SwipeableItem({ onDelete, children }) {
   };
 
   return (
-    <div style={{ position: 'relative', overflow: 'hidden' }}>
+    <div data-swipeable-item="true" style={{ position: 'relative', overflow: 'hidden' }}>
       <div style={{
         position: 'absolute', right: 0, top: 0, bottom: 0, width: DELETE_WIDTH,
         background: 'var(--red)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
+        visibility: offsetX < -10 ? 'visible' : 'hidden',
       }}>
         <button
           onClick={() => { setOffsetX(0); onDelete(); }}

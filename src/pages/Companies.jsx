@@ -1,6 +1,28 @@
 import React, { useState, useEffect } from 'react';
+import { toLocalDateStr } from '../utils/date';
 import { useData } from '../context/DataContext';
+import SwipeableModal from '../components/SwipeableModal';
 import ThemeToggle from '../components/ThemeToggle';
+
+// ─── DateTime Field ───────────────────────────────────────────────────────────
+function DateTimeField({ date, time, onDateChange, onTimeChange }) {
+  const combined = date ? `${date}T${time || '09:00'}` : '';
+  return (
+    <input
+      type="datetime-local"
+      className="form-input"
+      value={combined}
+      onChange={e => {
+        const v = e.target.value;
+        if (!v) { onDateChange(''); onTimeChange(''); return; }
+        const [d, t] = v.split('T');
+        onDateChange(d || '');
+        onTimeChange(t ? t.slice(0, 5) : '');
+      }}
+      style={{ minHeight: 42, fontSize: 16 }}
+    />
+  );
+}
 
 const STATUS_OPTIONS = ['대기', '진행중', '완료', '취소'];
 const STATUS_CLASS = { '대기': 'status-waiting', '진행중': 'status-progress', '완료': 'status-done', '취소': 'status-cancel' };
@@ -40,44 +62,42 @@ function CompanyModal({ company, onClose, onSave }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-sheet">
-        <div className="modal-header">
-          <span className="modal-title">{company ? '업체 수정' : '업체 추가'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="form-group">
-              <label className="form-label">업체명 *</label>
-              <input className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="업체명 입력" />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">담당자</label>
-                <input className="form-input" value={form.contact} onChange={e => set('contact', e.target.value)} placeholder="이름" />
-              </div>
-              <div className="form-group">
-                <label className="form-label">연락처</label>
-                <input className="form-input" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="010-0000-0000" type="tel" />
-              </div>
-            </div>
-            <div className="form-group">
-              <label className="form-label">주소</label>
-              <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="주소 입력" />
-            </div>
-            <div className="form-group">
-              <label className="form-label">메모</label>
-              <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={3} style={{ resize: 'none' }} />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
-            <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>저장</button>
-          </div>
-        </form>
+    <SwipeableModal onClose={onClose}>
+      <div className="modal-header">
+        <span className="modal-title">{company ? '업체 수정' : '업체 추가'}</span>
+        <button className="modal-close" onClick={onClose}>✕</button>
       </div>
-    </div>
+      <form onSubmit={handleSubmit}>
+        <div className="modal-body">
+          <div className="form-group">
+            <label className="form-label">업체명 *</label>
+            <input className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="업체명 입력" />
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">담당자</label>
+              <input className="form-input" value={form.contact} onChange={e => set('contact', e.target.value)} placeholder="이름" />
+            </div>
+            <div className="form-group">
+              <label className="form-label">연락처</label>
+              <input className="form-input" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="010-0000-0000" type="tel" />
+            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">주소</label>
+            <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="주소 입력" />
+          </div>
+          <div className="form-group">
+            <label className="form-label">메모</label>
+            <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={3} style={{ resize: 'none' }} />
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
+          <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>저장</button>
+        </div>
+      </form>
+    </SwipeableModal>
   );
 }
 
@@ -105,70 +125,68 @@ function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-sheet">
-        <div className="modal-header">
-          <span className="modal-title">{site ? '현장 수정' : '현장 추가'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="form-group">
-              <label className="form-label">업체 *</label>
-              <select className="form-input" value={form.companyName} onChange={e => set('companyName', e.target.value)}>
-                {companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">현장명 *</label>
-              <input className="form-input" value={form.siteName} onChange={e => set('siteName', e.target.value)} placeholder="현장명 입력" />
-            </div>
-            <div className="form-group">
-              <label className="form-label">주소</label>
-              <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="현장 주소" />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">실측일</label>
-                <input className="form-input" type="date" value={form.measureDate} onChange={e => set('measureDate', e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">시공일</label>
-                <input className="form-input" type="date" value={form.constructDate} onChange={e => set('constructDate', e.target.value)} />
-              </div>
-            </div>
-            <div className="form-group">
-              <label className="form-label">수금 예정일</label>
-              <input className="form-input" type="date" value={form.collectDate} onChange={e => set('collectDate', e.target.value)} />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">계약금액 (원)</label>
-                <input className="form-input" type="number" value={form.contractAmount} onChange={e => set('contractAmount', e.target.value)} placeholder="0" />
-              </div>
-              <div className="form-group">
-                <label className="form-label">수금액 (원)</label>
-                <input className="form-input" type="number" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder="0" />
-              </div>
-            </div>
-            <div className="form-group">
-              <label className="form-label">상태</label>
-              <select className="form-input" value={form.status} onChange={e => set('status', e.target.value)}>
-                {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">메모</label>
-              <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
-            <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>저장</button>
-          </div>
-        </form>
+    <SwipeableModal onClose={onClose}>
+      <div className="modal-header">
+        <span className="modal-title">{site ? '현장 수정' : '현장 추가'}</span>
+        <button className="modal-close" onClick={onClose}>✕</button>
       </div>
-    </div>
+      <form onSubmit={handleSubmit}>
+        <div className="modal-body">
+          <div className="form-group">
+            <label className="form-label">업체 *</label>
+            <select className="form-input" value={form.companyName} onChange={e => set('companyName', e.target.value)}>
+              {companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">현장명 *</label>
+            <input className="form-input" value={form.siteName} onChange={e => set('siteName', e.target.value)} placeholder="현장명 입력" />
+          </div>
+          <div className="form-group">
+            <label className="form-label">주소</label>
+            <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="현장 주소" />
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">실측일</label>
+              <input className="form-input" type="date" value={form.measureDate} onChange={e => set('measureDate', e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">시공일</label>
+              <input className="form-input" type="date" value={form.constructDate} onChange={e => set('constructDate', e.target.value)} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">수금 예정일</label>
+            <input className="form-input" type="date" value={form.collectDate} onChange={e => set('collectDate', e.target.value)} />
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">계약금액 (원)</label>
+              <input className="form-input" type="number" value={form.contractAmount} onChange={e => set('contractAmount', e.target.value)} placeholder="0" />
+            </div>
+            <div className="form-group">
+              <label className="form-label">수금액 (원)</label>
+              <input className="form-input" type="number" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder="0" />
+            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">상태</label>
+            <select className="form-input" value={form.status} onChange={e => set('status', e.target.value)}>
+              {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">메모</label>
+            <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
+          <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>저장</button>
+        </div>
+      </form>
+    </SwipeableModal>
   );
 }
 
@@ -177,7 +195,7 @@ function TodoSection({ siteId, siteName, todos, onAdd, onToggle, onDelete }) {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ content: '', dueDate: '', dueTime: '' });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
 
   const siteTodos = todos
     .filter(t => t.siteId === siteId)
@@ -231,22 +249,12 @@ function TodoSection({ siteId, siteName, todos, onAdd, onToggle, onDelete }) {
             style={{ fontSize: 14 }}
             autoFocus
           />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <input
-              className="form-input"
-              type="date"
-              value={form.dueDate}
-              onChange={e => set('dueDate', e.target.value)}
-              style={{ fontSize: 14 }}
-            />
-            <input
-              className="form-input"
-              type="time"
-              value={form.dueTime}
-              onChange={e => set('dueTime', e.target.value)}
-              style={{ fontSize: 14 }}
-            />
-          </div>
+          <DateTimeField
+            date={form.dueDate}
+            time={form.dueTime}
+            onDateChange={v => set('dueDate', v)}
+            onTimeChange={v => set('dueTime', v)}
+          />
           <button
             onClick={handleAdd}
             className="btn btn-primary"
@@ -324,64 +332,62 @@ function SiteDetailModal({ site, todos, onClose, onEdit, onDelete, onAddTodo, on
     : 0;
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-sheet">
-        <div className="modal-header">
-          <div>
-            <div className="modal-title">{site.siteName}</div>
-            <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 2 }}>{site.companyName}</div>
-          </div>
-          <button className="modal-close" onClick={onClose}>✕</button>
+    <SwipeableModal onClose={onClose}>
+      <div className="modal-header">
+        <div>
+          <div className="modal-title">{site.siteName}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 2 }}>{site.companyName}</div>
         </div>
-        <div className="modal-body">
-          <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className={`status-badge ${STATUS_CLASS[site.status]}`}>{site.status}</span>
-            <span style={{ fontSize: 13, color: 'var(--text-3)' }}>수금율 {rate}%</span>
-          </div>
-
-          <div className="info-list">
-            {site.address && <InfoRow label="주소" value={site.address} />}
-            <InfoRow label="실측일" value={formatDate(site.measureDate)} />
-            <InfoRow label="시공일" value={formatDate(site.constructDate)} />
-            <InfoRow label="수금 예정" value={formatDate(site.collectDate)} />
-            <InfoRow label="계약금액" value={`${Number(site.contractAmount || 0).toLocaleString()}원`} />
-            <InfoRow label="수금액" value={`${Number(site.collectedAmount || 0).toLocaleString()}원`} />
-            <InfoRow
-              label="미수금"
-              value={`${uncollected.toLocaleString()}원`}
-              valueStyle={{ color: uncollected > 0 ? 'var(--orange)' : 'var(--green)', fontWeight: 700 }}
-            />
-            {site.memo && <InfoRow label="메모" value={site.memo} />}
-          </div>
-
-          <div style={{ marginTop: 12 }}>
-            <div className="progress-bar">
-              <div className="progress-fill" style={{
-                width: `${rate}%`,
-                background: rate >= 100 ? 'var(--green)' : rate >= 50 ? 'var(--primary)' : 'var(--orange)',
-              }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-3)', marginTop: 4 }}>
-              <span>수금 진행률</span>
-              <span>{rate}%</span>
-            </div>
-          </div>
-
-          <TodoSection
-            siteId={site.id}
-            siteName={site.siteName}
-            todos={todos}
-            onAdd={onAddTodo}
-            onToggle={onToggleTodo}
-            onDelete={onDeleteTodo}
-          />
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={onDelete}>삭제</button>
-          <button className="btn btn-primary" style={{ flex: 2 }} onClick={onEdit}>수정</button>
-        </div>
+        <button className="modal-close" onClick={onClose}>✕</button>
       </div>
-    </div>
+      <div className="modal-body">
+        <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className={`status-badge ${STATUS_CLASS[site.status]}`}>{site.status}</span>
+          <span style={{ fontSize: 13, color: 'var(--text-3)' }}>수금율 {rate}%</span>
+        </div>
+
+        <div className="info-list">
+          {site.address && <InfoRow label="주소" value={site.address} />}
+          <InfoRow label="실측일" value={formatDate(site.measureDate)} />
+          <InfoRow label="시공일" value={formatDate(site.constructDate)} />
+          <InfoRow label="수금 예정" value={formatDate(site.collectDate)} />
+          <InfoRow label="계약금액" value={`${Number(site.contractAmount || 0).toLocaleString()}원`} />
+          <InfoRow label="수금액" value={`${Number(site.collectedAmount || 0).toLocaleString()}원`} />
+          <InfoRow
+            label="미수금"
+            value={`${uncollected.toLocaleString()}원`}
+            valueStyle={{ color: uncollected > 0 ? 'var(--orange)' : 'var(--green)', fontWeight: 700 }}
+          />
+          {site.memo && <InfoRow label="메모" value={site.memo} />}
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <div className="progress-bar">
+            <div className="progress-fill" style={{
+              width: `${rate}%`,
+              background: rate >= 100 ? 'var(--green)' : rate >= 50 ? 'var(--primary)' : 'var(--orange)',
+            }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-3)', marginTop: 4 }}>
+            <span>수금 진행률</span>
+            <span>{rate}%</span>
+          </div>
+        </div>
+
+        <TodoSection
+          siteId={site.id}
+          siteName={site.siteName}
+          todos={todos}
+          onAdd={onAddTodo}
+          onToggle={onToggleTodo}
+          onDelete={onDeleteTodo}
+        />
+      </div>
+      <div className="modal-footer">
+        <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={onDelete}>삭제</button>
+        <button className="btn btn-primary" style={{ flex: 2 }} onClick={onEdit}>수정</button>
+      </div>
+    </SwipeableModal>
   );
 }
 
@@ -397,19 +403,17 @@ function InfoRow({ label, value, valueStyle }) {
 // ─── Delete Confirm Modal ─────────────────────────────────────────────────────
 function DeleteConfirmModal({ text, onClose, onConfirm }) {
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-sheet">
-        <div className="delete-confirm">
-          <div className="delete-confirm-icon">🗑</div>
-          <div className="delete-confirm-text">정말 삭제하시겠어요?</div>
-          <div className="delete-confirm-sub" style={{ margin: '6px 0 20px' }}>{text}</div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
-            <button className="btn btn-danger" style={{ flex: 1 }} onClick={onConfirm}>삭제</button>
-          </div>
+    <SwipeableModal onClose={onClose}>
+      <div className="delete-confirm">
+        <div className="delete-confirm-icon">🗑</div>
+        <div className="delete-confirm-text">정말 삭제하시겠어요?</div>
+        <div className="delete-confirm-sub" style={{ margin: '6px 0 20px' }}>{text}</div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>취소</button>
+          <button className="btn btn-danger" style={{ flex: 1 }} onClick={onConfirm}>삭제</button>
         </div>
       </div>
-    </div>
+    </SwipeableModal>
   );
 }
 

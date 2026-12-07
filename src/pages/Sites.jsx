@@ -5,19 +5,25 @@ import SwipeableModal from '../components/SwipeableModal';
 import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import SwipeableItem from '../components/SwipeableItem';
-import { fmtDate, fmtDateTime } from '../utils/date';
+import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, hasAS, AS_COLOR } from '../utils/siteFields';
 
 // ─── Status config ────────────────────────────────────────────────────────────
-export const STATUS_OPTIONS = ['실측예정', '실측완료', '견적완료', '시공예정', '시공완료', '수금완료'];
+export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료'];
 
-const STATUS_STYLE = {
+// 기존 데이터에 남아있는 상태값(예: 실측완료)도 선택지에 표시해 값이 바뀌지 않도록 함
+export function statusOptionsFor(current) {
+  return current && !STATUS_OPTIONS.includes(current) ? [...STATUS_OPTIONS, current] : STATUS_OPTIONS;
+}
+
+export const STATUS_STYLE = {
   '실측예정': { bg: '#EFF6FF', color: '#3B82F6' },
-  '실측완료': { bg: '#E0F2FE', color: '#0EA5E9' },
   '견적완료': { bg: '#F5F3FF', color: '#A78BFA' },
   '시공예정': { bg: '#FFF7ED', color: '#FB923C' },
   '시공완료': { bg: '#CCFBF1', color: '#0D9488' },
   '수금완료': { bg: '#FEF3C7', color: '#D97706' },
   // legacy (old data)
+  '실측완료': { bg: '#E0F2FE', color: '#0EA5E9' },
   '수금예정': { bg: '#FEF2F2', color: '#F87171' },
   '대기':     { bg: '#F2F4F6', color: '#8B95A1' },
   '실측':     { bg: '#EBF3FF', color: '#3182F6' },
@@ -282,7 +288,7 @@ export function ImageViewer({ images, startIndex, onClose }) {
       {images.length > 1 && (
         <div
           data-close-btn="true"
-          style={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 2000, pointerEvents: 'all', touchAction: 'manipulation' }}
+          style={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6, width: 'max-content', maxWidth: 'calc(100vw - 140px)', zIndex: 2000, pointerEvents: 'all', touchAction: 'manipulation' }}
         >
           {images.map((img, i) => (
             <button
@@ -290,7 +296,7 @@ export function ImageViewer({ images, startIndex, onClose }) {
               data-close-btn="true"
               onClick={() => setIdx(i)}
               style={{
-                padding: '7px 20px', borderRadius: 22, fontSize: 14, fontWeight: 600, border: 'none', cursor: 'pointer', touchAction: 'manipulation',
+                padding: images.length > 2 ? '6px 12px' : '7px 20px', borderRadius: 22, fontSize: images.length > 2 ? 13 : 14, fontWeight: 600, border: 'none', cursor: 'pointer', touchAction: 'manipulation',
                 background: i === idx ? '#fff' : 'rgba(255,255,255,0.2)',
                 color: i === idx ? '#111' : '#fff',
               }}
@@ -322,308 +328,222 @@ export function ImageViewer({ images, startIndex, onClose }) {
   );
 }
 
-// ─── File upload helper ───────────────────────────────────────────────────────
-function FileUploadField({ label, value, onChange, onClear, onView, isUploading }) {
+// ─── Multi image upload field ─────────────────────────────────────────────────
+function MultiImageField({ label, urls, onAdd, onRemove, onView, isUploading }) {
   return (
     <div className="form-group">
-      <label className="form-label">{label}</label>
-      <label style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        gap: 6, padding: '10px', background: 'var(--bg)', borderRadius: 8,
-        cursor: isUploading ? 'not-allowed' : 'pointer',
-        color: isUploading ? 'var(--primary)' : 'var(--text-3)',
-        fontSize: 13, fontWeight: 600,
-        border: `1.5px dashed ${isUploading ? 'var(--primary)' : 'var(--border)'}`,
-        opacity: isUploading ? 0.8 : 1,
-      }}>
-        {isUploading ? '⏳ 업로드 중...' : value ? '📷 사진 변경' : '📷 사진 첨부'}
-        <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onChange} disabled={isUploading} />
+      <label className="form-label">
+        {label}
+        {urls.length > 0 && <span style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 4 }}>({urls.length})</span>}
       </label>
-      {!isUploading && (
-        <div style={{ position: 'relative', marginTop: 8, borderRadius: 8, border: '1.5px solid var(--border)', background: 'var(--bg)', minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-          {value ? (
-            <>
-              <img
-                src={value}
-                alt={label}
-                style={{ width: '100%', maxHeight: 180, objectFit: 'contain', display: 'block', cursor: 'zoom-in' }}
-                onClick={onView}
-              />
-              <button
-                type="button"
-                onClick={onClear}
-                style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.55)', color: '#fff', borderRadius: 20, padding: '2px 8px', fontSize: 12, fontWeight: 700 }}
-              >
-                ✕
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+        {urls.map((url, i) => (
+          <div key={`${url}-${i}`} style={{ position: 'relative', aspectRatio: '3 / 4', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)', border: '1.5px solid var(--border)' }}>
+            <img
+              src={url}
+              alt={`${label} ${i + 1}`}
+              onClick={() => onView(url)}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: 'zoom-in' }}
+            />
+            <button
+              type="button"
+              onClick={() => onRemove(i)}
+              aria-label={`${label} ${i + 1} 삭제`}
+              style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: '50%', fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <label style={{
+          aspectRatio: '3 / 4', borderRadius: 8,
+          border: `1.5px dashed ${isUploading ? 'var(--primary)' : 'var(--border)'}`,
+          background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+          cursor: isUploading ? 'not-allowed' : 'pointer',
+          color: isUploading ? 'var(--primary)' : 'var(--text-3)', fontSize: 12, fontWeight: 600, textAlign: 'center',
+        }}>
+          <span style={{ fontSize: 22, lineHeight: 1 }}>{isUploading ? '⏳' : '+'}</span>
+          {isUploading ? '업로드 중' : '사진 추가'}
+          <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={onAdd} disabled={isUploading} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+// ─── 날짜/시간 선택 (빠른 선택 칩) ─────────────────────────────────────────────
+const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
+const HOUR_CHIPS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const MINUTE_CHIPS = ['00', '10', '20', '30', '40', '50'];
+const QUICK_DAYS = [['오늘', 0], ['내일', 1], ['모레', 2], ['1주 뒤', 7]];
+
+function daysFromToday(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return toLocalDateStr(d);
+}
+
+function chipStyle(active) {
+  return {
+    padding: '8px 0', borderRadius: 8, fontSize: 14, fontWeight: 600,
+    background: active ? 'var(--primary)' : 'var(--surface)',
+    color: active ? '#fff' : 'var(--text-2)',
+    border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
+  };
+}
+
+export function ScheduleField({ date, time, onDateChange, onTimeChange }) {
+  const [hStr = '09', mStr = '00'] = (time || '09:00').split(':');
+  const hour = parseInt(hStr, 10);
+  const pad = (n) => String(n).padStart(2, '0');
+  const dow = date ? WEEKDAY_KO[new Date(`${date}T00:00:00`).getDay()] : '';
+
+  return (
+    <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+        {QUICK_DAYS.map(([label, n]) => {
+          const ds = daysFromToday(n);
+          return (
+            <button key={label} type="button" style={chipStyle(date === ds)} onClick={() => onDateChange(ds)}>
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <input
+          type="date"
+          className="form-input"
+          value={date || ''}
+          onChange={e => onDateChange(e.target.value)}
+          style={{ flex: 1, minHeight: 42, fontSize: 16, background: 'var(--surface)' }}
+        />
+        {date && (
+          <button
+            type="button"
+            onClick={() => onDateChange('')}
+            style={{ padding: '0 12px', height: 42, borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--red)', background: 'var(--surface)', border: '1px solid var(--border)', flexShrink: 0 }}
+          >
+            지우기
+          </button>
+        )}
+      </div>
+      {date && (
+        <>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-3)', marginTop: 2 }}>시간</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+            {HOUR_CHIPS.map(h => (
+              <button key={h} type="button" style={chipStyle(hour === h)} onClick={() => onTimeChange(`${pad(h)}:${mStr}`)}>
+                {h}시
               </button>
-            </>
-          ) : (
-            <span style={{ fontSize: 13, color: 'var(--text-4)' }}>이미지 없음</span>
-          )}
-        </div>
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+            {MINUTE_CHIPS.map(m => (
+              <button key={m} type="button" style={chipStyle(mStr === m)} onClick={() => onTimeChange(`${pad(hour)}:${m}`)}>
+                {m}분
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--primary)', textAlign: 'center', paddingTop: 2 }}>
+            {fmtDateTime(date, time || '09:00')} ({dow})
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-// ─── iOS-style Drum Roll Picker ───────────────────────────────────────────────
-function ColWrap({ label, children }) {
+// ─── Option chip group (사춤현황 / 시공팀) ─────────────────────────────────────
+function ChipGroup({ options, value, onChange, styleFor, columns = 3 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      {children}
-      <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4, fontWeight: 600 }}>{label}</div>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 6 }}>
+      {options.map(opt => {
+        const active = value === opt;
+        const st = styleFor(opt);
+        return (
+          <button
+            key={opt}
+            type="button"
+            onClick={() => onChange(active ? '' : opt)}
+            style={{
+              padding: '8px 4px', borderRadius: 8, fontSize: 13, fontWeight: 600,
+              background: active ? st.bg : 'var(--bg)',
+              color: active ? st.color : 'var(--text-3)',
+              border: `2px solid ${active ? st.color : 'transparent'}`,
+              transition: 'all 0.15s',
+            }}
+          >
+            {opt}
+          </button>
+        );
+      })}
     </div>
-  );
-}
-
-function DrumColumn({ values, selected, onChange, width = 44, format }) {
-  const ITEM_H = 44;
-  const CENTER = 2;
-  const containerRef = useRef(null);
-  const innerRef = useRef(null);
-  const drag = useRef({ isDragging: false, startY: 0, startOffset: 0, offset: 0 });
-  const cbRef = useRef(onChange);
-  const valRef = useRef(values);
-  const selRef = useRef(selected);
-  useEffect(() => { cbRef.current = onChange; });
-  useEffect(() => { valRef.current = values; });
-  useEffect(() => { selRef.current = selected; });
-
-  const fmt = format || (v => String(v).padStart(2, '0'));
-
-  const applyOffset = (offset, animate = false) => {
-    drag.current.offset = offset;
-    if (!innerRef.current) return;
-    innerRef.current.style.transition = animate ? 'transform 0.15s ease-out' : 'none';
-    innerRef.current.style.transform = `translateY(${offset}px)`;
-  };
-
-  const clampOffset = (offset) => {
-    const min = (CENTER - (valRef.current.length - 1)) * ITEM_H;
-    return Math.max(min, Math.min(CENTER * ITEM_H, offset));
-  };
-
-  const doSnap = () => {
-    const idx = Math.round((CENTER * ITEM_H - drag.current.offset) / ITEM_H);
-    const clamped = Math.max(0, Math.min(valRef.current.length - 1, idx));
-    applyOffset((CENTER - clamped) * ITEM_H, true);
-    if (valRef.current[clamped] !== selRef.current) cbRef.current(valRef.current[clamped]);
-  };
-
-  useEffect(() => {
-    const idx = values.indexOf(selected);
-    applyOffset((CENTER - (idx >= 0 ? idx : 0)) * ITEM_H);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (drag.current.isDragging) return;
-    const idx = values.indexOf(selected);
-    if (idx >= 0) applyOffset((CENTER - idx) * ITEM_H, true);
-  }, [selected, values]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const getY = (e) => e.touches ? e.touches[0].clientY : e.clientY;
-    const onDown = (e) => {
-      drag.current.isDragging = true;
-      drag.current.startY = getY(e);
-      drag.current.startOffset = drag.current.offset;
-      if (innerRef.current) innerRef.current.style.transition = 'none';
-    };
-    const onMove = (e) => {
-      if (!drag.current.isDragging) return;
-      if (e.cancelable) e.preventDefault();
-      applyOffset(clampOffset(drag.current.startOffset + getY(e) - drag.current.startY));
-    };
-    const onUp = () => {
-      if (!drag.current.isDragging) return;
-      drag.current.isDragging = false;
-      doSnap();
-    };
-    el.addEventListener('mousedown', onDown);
-    el.addEventListener('touchstart', onDown, { passive: true });
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('touchmove', onMove, { passive: false });
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchend', onUp);
-    return () => {
-      el.removeEventListener('mousedown', onDown);
-      el.removeEventListener('touchstart', onDown);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('touchmove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchend', onUp);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative', width, height: ITEM_H * 5, overflow: 'hidden', cursor: 'ns-resize', userSelect: 'none', touchAction: 'none' }}>
-      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'transparent', borderTop: '2px solid var(--primary)', borderBottom: '2px solid var(--primary)', borderRadius: 0, pointerEvents: 'none', zIndex: 1 }} />
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(var(--surface) 20%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(transparent, var(--surface) 80%)', pointerEvents: 'none', zIndex: 2 }} />
-      <div ref={innerRef} style={{ position: 'absolute', left: 0, right: 0, willChange: 'transform' }}>
-        {values.map((v, i) => (
-          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: v === selected ? 600 : 400, color: v === selected ? 'var(--text-1)' : 'var(--text-3)' }}>
-            {fmt(v)}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function IosPickerModal({ date, time, showTime, onClose, onConfirm }) {
-  const today = new Date();
-  const y0   = date ? parseInt(date.slice(0,4))  : today.getFullYear();
-  const m0   = date ? parseInt(date.slice(5,7))  : today.getMonth() + 1;
-  const d0   = date ? parseInt(date.slice(8,10)) : today.getDate();
-  const h0   = time ? parseInt(time.slice(0,2))  : 9;
-  const min0 = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
-
-  const [selYear, setSelYear]     = useState(y0);
-  const [selMonth, setSelMonth]   = useState(m0);
-  const [selDay, setSelDay]       = useState(d0);
-  const [selHour, setSelHour]     = useState(h0);
-  const [selMinute, setSelMinute] = useState(min0);
-
-  const baseYear = today.getFullYear();
-  const years   = Array.from({length: 14}, (_, i) => baseYear - 3 + i);
-  const months  = Array.from({length: 12}, (_, i) => i + 1);
-  const maxDay  = new Date(selYear, selMonth, 0).getDate();
-  const days    = Array.from({length: maxDay}, (_, i) => i + 1);
-  const hours   = Array.from({length: 24}, (_, i) => i);
-  const minutes = Array.from({length: 12}, (_, i) => i * 5);
-
-  useEffect(() => {
-    if (selDay > maxDay) setSelDay(maxDay);
-  }, [selYear, selMonth, maxDay]);
-
-  const WD = ['일','월','화','수','목','금','토'];
-  const fmtSel = () => {
-    const dow = new Date(selYear, selMonth - 1, selDay).getDay();
-    let s = `${selYear}년 ${selMonth}월 ${selDay}일 (${WD[dow]})`;
-    if (showTime) s += ` ${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}`;
-    return s;
-  };
-
-  const handleConfirm = () => {
-    const dateStr = `${selYear}-${String(selMonth).padStart(2,'0')}-${String(selDay).padStart(2,'0')}`;
-    onConfirm(dateStr, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
-  };
-
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
-      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-          <button onClick={onClose} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>취소</button>
-          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜{showTime ? '/시간' : ''} 선택</span>
-          <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>확인</button>
-        </div>
-        <div style={{ padding: '10px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center', fontSize: 15, fontWeight: 700, color: 'var(--primary)' }}>
-          {fmtSel()}
-        </div>
-        <div style={{ padding: '8px 0 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <ColWrap label="년"><DrumColumn values={years} selected={selYear} onChange={setSelYear} width={64} format={v => String(v)} /></ColWrap>
-          <ColWrap label="월"><DrumColumn values={months} selected={selMonth} onChange={setSelMonth} width={44} /></ColWrap>
-          <ColWrap label="일"><DrumColumn values={days} selected={selDay} onChange={setSelDay} width={44} /></ColWrap>
-          {showTime && <>
-            <div style={{ width: 12 }} />
-            <ColWrap label="시"><DrumColumn values={hours} selected={selHour} onChange={setSelHour} width={44} /></ColWrap>
-            <ColWrap label="분"><DrumColumn values={minutes} selected={selMinute} onChange={setSelMinute} width={44} /></ColWrap>
-          </>}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
-function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const [open, setOpen] = useState(false);
-  const fmtDisplay = () => {
-    if (!date) return '날짜/시간 선택';
-    const [y, m, d] = date.split('-').map(Number);
-    const wd = ['일','월','화','수','목','금','토'][new Date(y, m-1, d).getDay()];
-    return `${m}/${d}(${wd}) ${time || '09:00'}`;
-  };
-  return (
-    <>
-      <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: date ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <IosPickerModal date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
-    </>
-  );
-}
-
-function DateOnlyField({ value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const fmtDisplay = () => {
-    if (!value) return '날짜 선택';
-    const [y, m, d] = value.split('-').map(Number);
-    const wd = ['일','월','화','수','목','금','토'][new Date(y, m-1, d).getDay()];
-    return `${y}.${String(m).padStart(2,'0')}.${String(d).padStart(2,'0')} (${wd})`;
-  };
-  return (
-    <>
-      <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: value ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <IosPickerModal date={value} showTime={false} onClose={() => setOpen(false)} onConfirm={(d) => { onChange(d); setOpen(false); }} />}
-    </>
   );
 }
 
 // ─── Site Modal (edit / add) ─────────────────────────────────────────────────
-function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
+export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
   const { uploadSiteImage } = useData();
   const defaultStatus = STATUS_OPTIONS[0];
   const [form, setForm] = useState(site ? {
     ...site,
     measureTime: site.measureTime || '09:00',
     constructTime: site.constructTime || '09:00',
-    notifyMeasureDayBefore:   site.notifyMeasureDayBefore   ?? true,
-    notifyMeasureHourBefore:  site.notifyMeasureHourBefore  ?? false,
-    notifyConstructDayBefore: site.notifyConstructDayBefore ?? true,
-    notifyConstructHourBefore:site.notifyConstructHourBefore ?? false,
+    sachumStatus: site.sachumStatus || '',
+    constructTeam: site.constructTeam || '',
+    asContent: site.asContent || '',
+    measureImageUrls: getImageList(site, 'measure'),
+    quoteImageUrls: getImageList(site, 'quote'),
   } : {
     companyName: defaultCompany || (companies[0]?.name || ''),
-    siteName: '', address: '',
-    measureDate: '', constructDate: '', collectDate: '',
+    siteName: '',
+    measureDate: '', constructDate: '',
     measureTime: '09:00', constructTime: '09:00',
     contractAmount: '', collectedAmount: '',
-    status: defaultStatus, memo: '',
-    measureImageUrl: '', quoteImageUrl: '',
-    notifyMeasureDayBefore: true, notifyMeasureHourBefore: false,
-    notifyConstructDayBefore: true, notifyConstructHourBefore: false,
+    status: defaultStatus, asContent: '',
+    sachumStatus: '', constructTeam: '',
+    measureImageUrls: [], quoteImageUrls: [],
   });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState('');
   const [viewer, setViewer] = useState(null);
+  const statusOptions = statusOptionsFor(site?.status);
 
   const openViewer = (url) => {
-    const images = [
-      form.measureImageUrl && { url: form.measureImageUrl, label: '실측지' },
-      form.quoteImageUrl && { url: form.quoteImageUrl, label: '견적서' },
-    ].filter(Boolean);
+    const images = getSiteImages(form);
     const startIndex = Math.max(0, images.findIndex(img => img.url === url));
     setViewer({ images, startIndex });
   };
 
   const siteIdRef = useRef(site?.id || `new_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
-  const handleFile = async (e, field) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const handleFiles = async (e, kind) => {
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (files.length === 0) return;
     setUploadError('');
     setUploading(n => n + 1);
+    let failed = 0;
     try {
-      const url = await uploadSiteImage(siteIdRef.current, field, file);
-      set(field, url);
-    } catch {
-      setUploadError('파일 업로드에 실패했습니다. 다시 시도해주세요.');
+      // 순차 업로드 (파일 경로가 타임스탬프 기반이라 동시 업로드 시 충돌 방지)
+      for (const file of files) {
+        try {
+          const url = await uploadSiteImage(siteIdRef.current, `${kind}ImageUrl`, file);
+          setForm(p => ({ ...p, [`${kind}ImageUrls`]: [...p[`${kind}ImageUrls`], url] }));
+        } catch {
+          failed++;
+        }
+      }
+      if (failed) setUploadError(`${failed}개 파일 업로드에 실패했습니다. 다시 시도해주세요.`);
     } finally {
       setUploading(n => n - 1);
     }
+  };
+
+  const removeImage = (kind, idx) => {
+    setForm(p => ({ ...p, [`${kind}ImageUrls`]: p[`${kind}ImageUrls`].filter((_, i) => i !== idx) }));
   };
 
   const handleSubmit = (e) => {
@@ -635,6 +555,9 @@ function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
       ...form,
       contractAmount: Number(form.contractAmount) || 0,
       collectedAmount: Number(form.collectedAmount) || 0,
+      // 기존 단일 필드도 첫 번째 이미지로 유지 (다른 화면 호환)
+      measureImageUrl: form.measureImageUrls[0] || '',
+      quoteImageUrl: form.quoteImageUrls[0] || '',
     };
     if (!site) payload._siteId = siteIdRef.current;
     onSave(payload);
@@ -660,43 +583,43 @@ function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
               <input className="form-input" value={form.siteName} onChange={e => set('siteName', e.target.value)} placeholder="현장명 입력" />
             </div>
             <div className="form-group">
-              <label className="form-label">상태</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {STATUS_OPTIONS.map(s => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => set('status', s)}
-                    style={{
-                      padding: '8px 4px', borderRadius: 8, fontSize: 13, fontWeight: 600,
-                      background: form.status === s ? (STATUS_STYLE[s]?.bg || 'var(--primary-light)') : 'var(--bg)',
-                      color: form.status === s ? (STATUS_STYLE[s]?.color || 'var(--primary)') : 'var(--text-3)',
-                      border: `2px solid ${form.status === s ? (STATUS_STYLE[s]?.color || 'var(--primary)') : 'transparent'}`,
-                      transition: 'all 0.15s',
-                    }}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+              <label className="form-label">AS 내용</label>
+              <textarea className="form-input" value={form.asContent} onChange={e => set('asContent', e.target.value)} placeholder="AS 내용 (입력하면 진행 중 현장에 표시됩니다)" rows={2} style={{ resize: 'none' }} />
             </div>
             <div className="form-group">
-              <label className="form-label">주소</label>
-              <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="현장 주소" />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">실측일</label>
-                <DateTimeField date={form.measureDate} time={form.measureTime} onDateChange={v => set('measureDate', v)} onTimeChange={v => set('measureTime', v)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">시공일</label>
-                <DateTimeField date={form.constructDate} time={form.constructTime} onDateChange={v => set('constructDate', v)} onTimeChange={v => set('constructTime', v)} />
-              </div>
+              <label className="form-label">현장상태</label>
+              <ChipGroup
+                options={statusOptions}
+                value={form.status}
+                onChange={v => set('status', v || form.status)}
+                styleFor={s => STATUS_STYLE[s] || { bg: 'var(--primary-light)', color: 'var(--primary)' }}
+              />
             </div>
             <div className="form-group">
-              <label className="form-label">수금 예정일</label>
-              <DateOnlyField value={form.collectDate} onChange={v => set('collectDate', v)} />
+              <label className="form-label">사춤현황</label>
+              <ChipGroup
+                options={SACHUM_OPTIONS}
+                value={form.sachumStatus}
+                onChange={v => set('sachumStatus', v)}
+                styleFor={s => SACHUM_STYLE[s]}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">시공팀</label>
+              <ChipGroup
+                options={TEAM_OPTIONS}
+                value={form.constructTeam}
+                onChange={v => set('constructTeam', v)}
+                styleFor={() => TEAM_STYLE}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">실측일</label>
+              <ScheduleField date={form.measureDate} time={form.measureTime} onDateChange={v => set('measureDate', v)} onTimeChange={v => set('measureTime', v)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">시공일</label>
+              <ScheduleField date={form.constructDate} time={form.constructTime} onDateChange={v => set('constructDate', v)} onTimeChange={v => set('constructTime', v)} />
             </div>
             <div className="form-row">
               <div className="form-group">
@@ -708,63 +631,29 @@ function SiteModal({ site, companies, defaultCompany, onClose, onSave }) {
                 <input className="form-input" type="number" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder="0" />
               </div>
             </div>
-            <div className="form-group">
-              <label className="form-label">메모</label>
-              <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
-            </div>
-            <div className="form-group">
-              <label className="form-label">알림 설정</label>
-              <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-3)', marginBottom: 6 }}>실측일</div>
-                  <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text-2)' }}>
-                      <input type="checkbox" checked={!!form.notifyMeasureDayBefore} onChange={e => set('notifyMeasureDayBefore', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                      하루 전 오후 9시
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text-2)' }}>
-                      <input type="checkbox" checked={!!form.notifyMeasureHourBefore} onChange={e => set('notifyMeasureHourBefore', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                      1시간 전
-                    </label>
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-3)', marginBottom: 6 }}>시공일</div>
-                  <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text-2)' }}>
-                      <input type="checkbox" checked={!!form.notifyConstructDayBefore} onChange={e => set('notifyConstructDayBefore', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                      하루 전 오후 9시
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--text-2)' }}>
-                      <input type="checkbox" checked={!!form.notifyConstructHourBefore} onChange={e => set('notifyConstructHourBefore', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                      1시간 전
-                    </label>
-                  </div>
-                </div>
+            {/* 메모는 AS 내용으로 대체됨 — 기존 메모가 있는 현장만 계속 수정할 수 있게 표시 */}
+            {site?.memo && (
+              <div className="form-group">
+                <label className="form-label">메모 (기존)</label>
+                <textarea className="form-input" value={form.memo || ''} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div style={{ flex: 1 }}>
-                <FileUploadField
-                  label="실측지"
-                  value={form.measureImageUrl}
-                  onChange={e => handleFile(e, 'measureImageUrl')}
-                  onClear={() => set('measureImageUrl', '')}
-                  onView={() => openViewer(form.measureImageUrl)}
-                  isUploading={uploading > 0}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <FileUploadField
-                  label="견적서"
-                  value={form.quoteImageUrl}
-                  onChange={e => handleFile(e, 'quoteImageUrl')}
-                  onClear={() => set('quoteImageUrl', '')}
-                  onView={() => openViewer(form.quoteImageUrl)}
-                  isUploading={uploading > 0}
-                />
-              </div>
-            </div>
+            )}
+            <MultiImageField
+              label="실측지"
+              urls={form.measureImageUrls}
+              onAdd={e => handleFiles(e, 'measure')}
+              onRemove={i => removeImage('measure', i)}
+              onView={openViewer}
+              isUploading={uploading > 0}
+            />
+            <MultiImageField
+              label="견적서"
+              urls={form.quoteImageUrls}
+              onAdd={e => handleFiles(e, 'quote')}
+              onRemove={i => removeImage('quote', i)}
+              onView={openViewer}
+              isUploading={uploading > 0}
+            />
             {uploadError && (
               <div style={{ fontSize: 13, color: 'var(--red)', marginTop: -8 }}>{uploadError}</div>
             )}
@@ -858,17 +747,47 @@ function DeleteConfirmModal({ text, onClose, onConfirm }) {
   );
 }
 
+// ─── Site attachments (복수 실측지/견적서) ─────────────────────────────────────
+export function SiteAttachments({ site, onOpen }) {
+  const images = getSiteImages(site);
+  return (
+    <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>첨부 파일</div>
+      {[['measure', '실측지'], ['quote', '견적서']].map(([kind, label]) => {
+        const list = images.filter(img => img.kind === kind);
+        return (
+          <div key={kind} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>
+              {label}{list.length > 1 && <span style={{ color: 'var(--text-3)', fontWeight: 500 }}> ({list.length})</span>}
+            </div>
+            {list.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                {list.map(img => (
+                  <div key={img.url} style={{ position: 'relative', cursor: 'pointer', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)' }} onClick={() => onOpen(img.url)}>
+                    <img src={img.url} alt={img.label} style={{ width: '100%', height: 110, objectFit: 'contain', display: 'block' }} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ height: 44, borderRadius: 8, border: '1.5px dashed var(--border)', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: 'var(--text-4)' }}>
+                이미지 없음
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ─── Site Detail Modal ────────────────────────────────────────────────────────
 function SiteDetailModal({ site, onClose, onEdit }) {
   const [viewer, setViewer] = useState(null);
 
+  const allImages = getSiteImages(site);
   const openViewer = (startUrl) => {
-    const images = [
-      site.measureImageUrl && { url: site.measureImageUrl, label: '실측지' },
-      site.quoteImageUrl   && { url: site.quoteImageUrl,   label: '견적서' },
-    ].filter(Boolean);
-    const startIndex = Math.max(0, images.findIndex(img => img.url === startUrl));
-    setViewer({ images, startIndex });
+    const startIndex = Math.max(0, allImages.findIndex(img => img.url === startUrl));
+    setViewer({ images: allImages, startIndex });
   };
 
   return (
@@ -881,7 +800,11 @@ function SiteDetailModal({ site, onClose, onEdit }) {
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-1)' }}>{site.siteName}</span>
-            <StatusBadge status={site.status} />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <StatusBadge status={site.status} />
+              {site.sachumStatus && <StatusBadge status={site.sachumStatus} style={{ background: SACHUM_STYLE[site.sachumStatus]?.bg, color: SACHUM_STYLE[site.sachumStatus]?.color }} />}
+              {site.constructTeam && <StatusBadge status={site.constructTeam} style={{ background: TEAM_STYLE.bg, color: TEAM_STYLE.color }} />}
+            </div>
           </div>
           <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--primary)' }}>{site.companyName}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -921,6 +844,12 @@ function SiteDetailModal({ site, onClose, onEdit }) {
                 <span style={{ color: 'var(--text-2)' }}>{site.address}</span>
               </div>
             )}
+            {hasAS(site) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ color: AS_COLOR, fontWeight: 700 }}>AS 내용</span>
+                <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
+              </div>
+            )}
             {site.memo && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}>
                 <span style={{ color: 'var(--text-3)' }}>메모</span>
@@ -928,26 +857,7 @@ function SiteDetailModal({ site, onClose, onEdit }) {
               </div>
             )}
           </div>
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>첨부 파일</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(['measureImageUrl', 'quoteImageUrl']).map((field) => {
-                const url = site[field];
-                const label = field === 'measureImageUrl' ? '실측지' : '견적서';
-                return url ? (
-                  <div key={field} style={{ flex: 1, position: 'relative', cursor: 'pointer', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)' }} onClick={() => openViewer(url)}>
-                    <img src={url} alt={label} style={{ width: '100%', height: 110, objectFit: 'contain', display: 'block' }} />
-                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 11, fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>{label}</div>
-                  </div>
-                ) : (
-                  <div key={field} style={{ flex: 1, height: 110, borderRadius: 8, border: '1.5px dashed var(--border)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-4)' }}>{label}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-4)' }}>이미지 없음</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <SiteAttachments site={site} onOpen={openViewer} />
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>닫기</button>
@@ -986,7 +896,7 @@ function SiteRow({ site, onTap, onStatusChange, showBorder }) {
           onChange={e => { e.stopPropagation(); onStatusChange(e.target.value); }}
           style={{ fontSize: 12, fontWeight: 700, padding: '0 6px', height: 30, borderRadius: 5, background: sStyle.bg, color: sStyle.color, border: `1px solid ${sStyle.color}`, cursor: 'pointer', flexShrink: 0, width: 80 }}
         >
-          {STATUS_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
+          {statusOptionsFor(site.status).map(st => <option key={st} value={st}>{st}</option>)}
         </select>
       ) : (
         <StatusBadge status={site.status} />

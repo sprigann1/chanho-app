@@ -1,5 +1,5 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+﻿import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import SwipeableItem from '../components/SwipeableItem';
@@ -7,9 +7,10 @@ import SwipeableModal from '../components/SwipeableModal';
 import ThemeToggle from '../components/ThemeToggle';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
-import { isCompletedSite, StatusBadge, ImageViewer } from './Sites';
+import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, statusOptionsFor } from './Sites';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, compareBySchedule, hasAS, AS_COLOR } from '../utils/siteFields';
 
-const QUICK_STATUSES = ['실측예정', '실측완료', '견적완료', '시공예정', '시공완료', '수금완료'];
+const QUICK_STATUSES = STATUS_OPTIONS;
 const QUICK_STATUS_COLORS = {
   '실측예정': { bg: '#EFF6FF', color: '#3B82F6' },
   '실측완료': { bg: '#E0F2FE', color: '#0EA5E9' },
@@ -37,198 +38,29 @@ function formatAmount(n) {
   return n.toLocaleString();
 }
 
-// ─── iOS-style Drum Roll Picker ───────────────────────────────────────────────
-function ColWrap({ label, children }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      {children}
-      <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4, fontWeight: 600 }}>{label}</div>
-    </div>
-  );
-}
-
-function DrumColumn({ values, selected, onChange, width = 44, format }) {
-  const ITEM_H = 44;
-  const CENTER = 2;
-  const containerRef = useRef(null);
-  const innerRef = useRef(null);
-  const drag = useRef({ isDragging: false, startY: 0, startOffset: 0, offset: 0 });
-  const cbRef = useRef(onChange);
-  const valRef = useRef(values);
-  const selRef = useRef(selected);
-  useEffect(() => { cbRef.current = onChange; });
-  useEffect(() => { valRef.current = values; });
-  useEffect(() => { selRef.current = selected; });
-
-  const fmt = format || (v => String(v).padStart(2, '0'));
-
-  const applyOffset = (offset, animate = false) => {
-    drag.current.offset = offset;
-    if (!innerRef.current) return;
-    innerRef.current.style.transition = animate ? 'transform 0.15s ease-out' : 'none';
-    innerRef.current.style.transform = `translateY(${offset}px)`;
-  };
-
-  const clampOffset = (offset) => {
-    const min = (CENTER - (valRef.current.length - 1)) * ITEM_H;
-    return Math.max(min, Math.min(CENTER * ITEM_H, offset));
-  };
-
-  const doSnap = () => {
-    const idx = Math.round((CENTER * ITEM_H - drag.current.offset) / ITEM_H);
-    const clamped = Math.max(0, Math.min(valRef.current.length - 1, idx));
-    applyOffset((CENTER - clamped) * ITEM_H, true);
-    if (valRef.current[clamped] !== selRef.current) cbRef.current(valRef.current[clamped]);
-  };
-
-  useEffect(() => {
-    const idx = values.indexOf(selected);
-    applyOffset((CENTER - (idx >= 0 ? idx : 0)) * ITEM_H);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (drag.current.isDragging) return;
-    const idx = values.indexOf(selected);
-    if (idx >= 0) applyOffset((CENTER - idx) * ITEM_H, true);
-  }, [selected, values]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const getY = (e) => e.touches ? e.touches[0].clientY : e.clientY;
-    const onDown = (e) => {
-      drag.current.isDragging = true;
-      drag.current.startY = getY(e);
-      drag.current.startOffset = drag.current.offset;
-      if (innerRef.current) innerRef.current.style.transition = 'none';
-    };
-    const onMove = (e) => {
-      if (!drag.current.isDragging) return;
-      if (e.cancelable) e.preventDefault();
-      applyOffset(clampOffset(drag.current.startOffset + getY(e) - drag.current.startY));
-    };
-    const onUp = () => {
-      if (!drag.current.isDragging) return;
-      drag.current.isDragging = false;
-      doSnap();
-    };
-    el.addEventListener('mousedown', onDown);
-    el.addEventListener('touchstart', onDown, { passive: true });
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('touchmove', onMove, { passive: false });
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchend', onUp);
-    return () => {
-      el.removeEventListener('mousedown', onDown);
-      el.removeEventListener('touchstart', onDown);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('touchmove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchend', onUp);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative', width, height: ITEM_H * 5, overflow: 'hidden', cursor: 'ns-resize', userSelect: 'none', touchAction: 'none' }}>
-      <div style={{ position: 'absolute', left: 2, right: 2, top: CENTER * ITEM_H, height: ITEM_H, background: 'transparent', borderTop: '2px solid var(--primary)', borderBottom: '2px solid var(--primary)', borderRadius: 0, pointerEvents: 'none', zIndex: 1 }} />
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(var(--surface) 20%, transparent)', pointerEvents: 'none', zIndex: 2 }} />
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: CENTER * ITEM_H + 10, background: 'linear-gradient(transparent, var(--surface) 80%)', pointerEvents: 'none', zIndex: 2 }} />
-      <div ref={innerRef} style={{ position: 'absolute', left: 0, right: 0, willChange: 'transform' }}>
-        {values.map((v, i) => (
-          <div key={i} style={{ height: ITEM_H, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: v === selected ? 600 : 400, color: v === selected ? 'var(--text-1)' : 'var(--text-3)' }}>
-            {fmt(v)}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function IosPickerModal({ date, time, showTime, onClose, onConfirm }) {
-  const today = new Date();
-  const y0   = date ? parseInt(date.slice(0,4))  : today.getFullYear();
-  const m0   = date ? parseInt(date.slice(5,7))  : today.getMonth() + 1;
-  const d0   = date ? parseInt(date.slice(8,10)) : today.getDate();
-  const h0   = time ? parseInt(time.slice(0,2))  : 9;
-  const min0 = time ? Math.round(parseInt(time.slice(3,5)) / 5) * 5 % 60 : 0;
-
-  const [selYear, setSelYear]     = useState(y0);
-  const [selMonth, setSelMonth]   = useState(m0);
-  const [selDay, setSelDay]       = useState(d0);
-  const [selHour, setSelHour]     = useState(h0);
-  const [selMinute, setSelMinute] = useState(min0);
-
-  const baseYear = today.getFullYear();
-  const years   = Array.from({length: 14}, (_, i) => baseYear - 3 + i);
-  const months  = Array.from({length: 12}, (_, i) => i + 1);
-  const maxDay  = new Date(selYear, selMonth, 0).getDate();
-  const days    = Array.from({length: maxDay}, (_, i) => i + 1);
-  const hours   = Array.from({length: 24}, (_, i) => i);
-  const minutes = Array.from({length: 12}, (_, i) => i * 5);
-
-  useEffect(() => {
-    if (selDay > maxDay) setSelDay(maxDay);
-  }, [selYear, selMonth, maxDay]);
-
-  const WD = ['일','월','화','수','목','금','토'];
-  const fmtSel = () => {
-    const dow = new Date(selYear, selMonth - 1, selDay).getDay();
-    let s = `${selYear}년 ${selMonth}월 ${selDay}일 (${WD[dow]})`;
-    if (showTime) s += ` ${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}`;
-    return s;
-  };
-
-  const handleConfirm = () => {
-    const dateStr = `${selYear}-${String(selMonth).padStart(2,'0')}-${String(selDay).padStart(2,'0')}`;
-    onConfirm(dateStr, showTime ? `${String(selHour).padStart(2,'0')}:${String(selMinute).padStart(2,'0')}` : '');
-  };
-
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
-      <div style={{ width: '100%', background: 'var(--surface)', borderRadius: '20px 20px 0 0', paddingBottom: 'env(safe-area-inset-bottom,16px)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-          <button onClick={onClose} style={{ fontSize: 16, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>취소</button>
-          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-1)' }}>날짜{showTime ? '/시간' : ''} 선택</span>
-          <button onClick={handleConfirm} style={{ fontSize: 16, color: 'var(--primary)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px' }}>확인</button>
-        </div>
-        <div style={{ padding: '10px 20px', background: 'var(--primary-light)', borderBottom: '1px solid var(--border)', textAlign: 'center', fontSize: 15, fontWeight: 700, color: 'var(--primary)' }}>
-          {fmtSel()}
-        </div>
-        <div style={{ padding: '8px 0 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <ColWrap label="년"><DrumColumn values={years} selected={selYear} onChange={setSelYear} width={64} format={v => String(v)} /></ColWrap>
-          <ColWrap label="월"><DrumColumn values={months} selected={selMonth} onChange={setSelMonth} width={44} /></ColWrap>
-          <ColWrap label="일"><DrumColumn values={days} selected={selDay} onChange={setSelDay} width={44} /></ColWrap>
-          {showTime && <>
-            <div style={{ width: 12 }} />
-            <ColWrap label="시"><DrumColumn values={hours} selected={selHour} onChange={setSelHour} width={44} /></ColWrap>
-            <ColWrap label="분"><DrumColumn values={minutes} selected={selMinute} onChange={setSelMinute} width={44} /></ColWrap>
-          </>}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
+// ─── DateTime Field ───────────────────────────────────────────────────────────
 function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const [open, setOpen] = useState(false);
-  const fmtDisplay = () => {
-    if (!date) return '날짜/시간 선택';
-    const [y, m, d] = date.split('-').map(Number);
-    const wd = ['일','월','화','수','목','금','토'][new Date(y, m-1, d).getDay()];
-    return `${m}/${d}(${wd}) ${time || '09:00'}`;
-  };
+  const combined = date ? `${date}T${time || '09:00'}` : '';
   return (
-    <>
-      <div className="form-input" onClick={() => setOpen(true)} style={{ cursor: 'pointer', color: date ? 'var(--text-1)' : 'var(--text-4)', minHeight: 42, display: 'flex', alignItems: 'center' }}>{fmtDisplay()}</div>
-      {open && <IosPickerModal date={date} time={time} showTime onClose={() => setOpen(false)} onConfirm={(d, t) => { onDateChange(d); onTimeChange(t); setOpen(false); }} />}
-    </>
+    <input
+      type="datetime-local"
+      className="form-input"
+      value={combined}
+      onChange={e => {
+        const v = e.target.value;
+        if (!v) { onDateChange(''); onTimeChange(''); return; }
+        const [d, t] = v.split('T');
+        onDateChange(d || '');
+        onTimeChange(t ? t.slice(0, 5) : '');
+      }}
+      style={{ minHeight: 42, fontSize: 16 }}
+    />
   );
 }
 
 // ─── Site Status Modal ────────────────────────────────────────────────────────
 function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdateSite }) {
-  const filtered = sites.filter(s => s.status === status);
+  const filtered = status === 'AS' ? sites.filter(hasAS) : sites.filter(s => s.status === status);
   const [statusOverrides, setStatusOverrides] = useState({});
   const getStatus = (site) => statusOverrides[site.id] ?? site.status;
   const handleChange = (site, newStatus) => {
@@ -271,7 +103,7 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
                     onChange={e => { e.stopPropagation(); handleChange(site, e.target.value); }}
                     style={{ fontSize: 12, fontWeight: 700, padding: '0 4px', height: 30, width: 80, borderRadius: 6, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}`, cursor: 'pointer', flexShrink: 0, marginTop: -5 }}
                   >
-                    {QUICK_STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
+                    {statusOptionsFor(curStatus).map(st => <option key={st} value={st}>{st}</option>)}
                   </select>
                 </div>
               </div>
@@ -283,23 +115,63 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
   );
 }
 
+// ─── 현장상태 / 사춤현황 / 시공팀 선택 ─────────────────────────────────────────
+function SiteSelects({ values, onChange, height = 30 }) {
+  const sc = QUICK_STATUS_COLORS[values.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
+  const sa = SACHUM_STYLE[values.sachumStatus];
+  const team = values.constructTeam ? TEAM_STYLE : null;
+  const base = { flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, padding: '0 4px', height, borderRadius: 8, cursor: 'pointer' };
+  const emptyStyle = { background: 'var(--bg)', color: 'var(--text-3)', border: '1.5px dashed var(--border)' };
+  const stop = e => e.stopPropagation();
+  return (
+    <div style={{ display: 'flex', gap: 6 }} onClick={stop}>
+      <select
+        value={values.status || QUICK_STATUSES[0]}
+        onChange={e => onChange('status', e.target.value)}
+        style={{ ...base, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}` }}
+        aria-label="현장상태"
+      >
+        {statusOptionsFor(values.status).map(st => <option key={st} value={st}>{st}</option>)}
+      </select>
+      <select
+        value={values.sachumStatus || ''}
+        onChange={e => onChange('sachumStatus', e.target.value)}
+        style={{ ...base, ...(sa ? { background: sa.bg, color: sa.color, border: `1.5px solid ${sa.color}` } : emptyStyle) }}
+        aria-label="사춤현황"
+      >
+        <option value="">사춤현황</option>
+        {SACHUM_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
+      </select>
+      <select
+        value={values.constructTeam || ''}
+        onChange={e => onChange('constructTeam', e.target.value)}
+        style={{ ...base, ...(team ? { background: team.bg, color: team.color, border: `1.5px solid ${team.color}` } : emptyStyle) }}
+        aria-label="시공팀"
+      >
+        <option value="">시공팀</option>
+        {TEAM_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
+      </select>
+    </div>
+  );
+}
+
 // ─── Dashboard Site Detail Modal ──────────────────────────────────────────────
 function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
-  const [localStatus, setLocalStatus] = useState(site.status);
+  const [local, setLocal] = useState({
+    status: site.status,
+    sachumStatus: site.sachumStatus || '',
+    constructTeam: site.constructTeam || '',
+  });
   const [viewer, setViewer] = useState(null);
 
-  const handleStatusChange = (newStatus) => {
-    setLocalStatus(newStatus);
-    onUpdateSite({ ...site, status: newStatus });
+  // 변경한 필드만 저장 (다른 필드는 건드리지 않음)
+  const handleFieldChange = (key, value) => {
+    setLocal(p => ({ ...p, [key]: value }));
+    onUpdateSite({ id: site.id, [key]: value });
   };
 
-  const sc = QUICK_STATUS_COLORS[localStatus] || { bg: 'var(--bg)', color: 'var(--text-3)' };
-
   const openViewer = (startUrl) => {
-    const images = [
-      site.measureImageUrl && { url: site.measureImageUrl, label: '실측지' },
-      site.quoteImageUrl   && { url: site.quoteImageUrl,   label: '견적서' },
-    ].filter(Boolean);
+    const images = getSiteImages(site);
     const startIndex = Math.max(0, images.findIndex(img => img.url === startUrl));
     setViewer({ images, startIndex });
   };
@@ -313,15 +185,9 @@ function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-1)' }}>{site.siteName}</span>
-            <select
-              value={localStatus}
-              onChange={e => handleStatusChange(e.target.value)}
-              style={{ fontSize: 13, fontWeight: 700, padding: '0 8px', height: 32, borderRadius: 8, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}`, cursor: 'pointer' }}
-            >
-              {QUICK_STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
-            </select>
+            <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-1)', wordBreak: 'break-word' }}>{site.siteName}</span>
           </div>
+          <SiteSelects values={local} onChange={handleFieldChange} height={34} />
           <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--primary)' }}>{site.companyName}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {site.measureDate && (
@@ -360,6 +226,12 @@ function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
                 <span style={{ color: 'var(--text-2)' }}>{site.address}</span>
               </div>
             )}
+            {hasAS(site) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ color: AS_COLOR, fontWeight: 700 }}>AS 내용</span>
+                <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
+              </div>
+            )}
             {site.memo && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}>
                 <span style={{ color: 'var(--text-3)' }}>메모</span>
@@ -367,26 +239,7 @@ function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
               </div>
             )}
           </div>
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>첨부 파일</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(['measureImageUrl', 'quoteImageUrl']).map((field) => {
-                const url = site[field];
-                const label = field === 'measureImageUrl' ? '실측지' : '견적서';
-                return url ? (
-                  <div key={field} style={{ flex: 1, position: 'relative', cursor: 'pointer', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)' }} onClick={() => openViewer(url)}>
-                    <img src={url} alt={label} style={{ width: '100%', height: 110, objectFit: 'contain', display: 'block' }} />
-                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 11, fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>{label}</div>
-                  </div>
-                ) : (
-                  <div key={field} style={{ flex: 1, height: 110, borderRadius: 8, border: '1.5px dashed var(--border)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-4)' }}>{label}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-4)' }}>이미지 없음</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <SiteAttachments site={site} onOpen={openViewer} />
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>닫기</button>
@@ -573,18 +426,38 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 export default function Dashboard() {
-  const { sites, companies, todos, loading, toggleTodo, addTodo, editTodo, deleteTodo, deleteSite, updateSite, refresh } = useData();
+  const { sites, companies, todos, loading, toggleTodo, addTodo, editTodo, deleteTodo, deleteSite, updateSite, updateSitesOrder, refresh, showToast } = useData();
   const navigate = useNavigate();
   const [showAddTodo, setShowAddTodo] = useState(false);
-const [selectedTodo, setSelectedTodo] = useState(null);
+  const [selectedTodo, setSelectedTodo] = useState(null);
   const [editingTodo, setEditingTodo] = useState(null);
   const [statusFilter, setStatusFilter] = useState(null);
   const [selectedSite, setSelectedSite] = useState(null);
   const [activeSiteViewer, setActiveSiteViewer] = useState(null);
   const [showAllActiveSites, setShowAllActiveSites] = useState(false);
   const [showCompletedActive, setShowCompletedActive] = useState(false);
+  const [editingSite, setEditingSite] = useState(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [expandedTodoGroups, setExpandedTodoGroups] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('dash_todo_expanded') || '[]')); } catch { return new Set(); }
+  });
+
+  // ─── Drag-and-drop state for active sites ───────────────────────────────────
+  const [orderedSiteIds, setOrderedSiteIds] = useState([]);
+  const [draggingId, setDraggingId] = useState(null);
+  const orderedIdsRef = useRef([]);
+  const isDragActive = useRef(false);
+  const justDraggedRef = useRef(false);
+  const dragListRef = useRef(null);
+  const updateSitesOrderRef = useRef(null);
+  const ghostRef = useRef(null);
+  const itemRefsRef = useRef({});   // siteId → wrapper DOM node
+  const dragCardHeightRef = useRef(80);
   const today = new Date();
   const todayStr = toLocalDateStr(today);
+  const d1 = new Date(today); d1.setDate(d1.getDate() + 1);
+  const tomorrowStr = toLocalDateStr(d1);
   const d7 = new Date(today); d7.setDate(d7.getDate() + 7);
   const sevenDaysStr = toLocalDateStr(d7);
 
@@ -611,16 +484,19 @@ const [selectedTodo, setSelectedTodo] = useState(null);
   }
 
   const STATUS_ACTIVE_ORDER = { '실측예정': 0, '실측완료': 1, '견적완료': 2, '시공예정': 3 };
-  const mainActiveSites = sites
-    .filter(s => !isCompletedSite(s) && s.status !== '취소' && s.status !== '시공완료')
-    .sort((a, b) => {
-      const dateA = a.measureDate || a.constructDate || '9999-99-99';
-      const dateB = b.measureDate || b.constructDate || '9999-99-99';
-      return dateA.localeCompare(dateB);
-    });
-  const completedActiveSites = sites
-    .filter(s => s.status === '시공완료')
-    .sort((a, b) => (a.constructDate || '9999').localeCompare(b.constructDate || '9999'));
+  const mainActiveSites = useMemo(() =>
+    sites
+      // AS 내용이 있으면 완료된 현장이라도 진행 중에 표시
+      .filter(s => s.status !== '취소' && (hasAS(s) || (!isCompletedSite(s) && s.status !== '시공완료')))
+      .sort(compareBySchedule(todayStr)),
+    [sites, todayStr]
+  );
+  const completedActiveSites = useMemo(() =>
+    sites
+      .filter(s => s.status === '시공완료' && !hasAS(s))
+      .sort((a, b) => (a.constructDate || '9999').localeCompare(b.constructDate || '9999')),
+    [sites]
+  );
 
   const incompleteTodos = (todos || []).filter(t => t.completed !== 'true');
 
@@ -672,16 +548,284 @@ const [selectedTodo, setSelectedTodo] = useState(null);
   });
   const scheduleGroups = scheduleOrder.map(name => ({ name, ...scheduleMap[name] }));
 
+  const legacyMeasureDoneCount = sites.filter(s => s.status === '실측완료').length;
   const statItems = [
     { label: '실측예정', value: sites.filter(s => s.status === '실측예정').length, color: '#3B82F6' },
-    { label: '실측완료', value: sites.filter(s => s.status === '실측완료').length, color: '#0EA5E9' },
+    // 실측완료는 상태에서 제거됨 — 기존 데이터가 남아있을 때만 표시
+    ...(legacyMeasureDoneCount > 0 ? [{ label: '실측완료', value: legacyMeasureDoneCount, color: '#0EA5E9' }] : []),
     { label: '견적완료', value: sites.filter(s => s.status === '견적완료').length, color: '#A78BFA' },
     { label: '시공예정', value: sites.filter(s => s.status === '시공예정').length, color: '#FB923C' },
     { label: '시공완료', value: sites.filter(s => s.status === '시공완료').length, color: '#0D9488' },
     { label: '수금완료', value: sites.filter(s => s.status === '수금완료').length, color: '#D97706' },
+    { label: 'AS', value: sites.filter(hasAS).length, color: AS_COLOR },
   ];
 
-  const displayedMainSites = showAllActiveSites ? mainActiveSites : mainActiveSites.slice(0, 5);
+  const sortedActiveSites = useMemo(() => {
+    if (orderedSiteIds.length === 0) return mainActiveSites;
+    return orderedSiteIds.map(id => mainActiveSites.find(s => s.id === id)).filter(Boolean);
+  }, [orderedSiteIds, mainActiveSites]);
+  const displayedSortedSites = (showAllActiveSites || selectMode) ? sortedActiveSites : sortedActiveSites.slice(0, 5);
+
+  // ─── Drag-and-drop effects & callbacks ───────────────────────────────────────
+  useEffect(() => { updateSitesOrderRef.current = updateSitesOrder; });
+
+  useEffect(() => {
+    if (isDragActive.current) return;
+    const sorted = [...mainActiveSites].sort((a, b) => {
+      if (a.order != null && b.order != null) return a.order - b.order;
+      if (a.order != null) return -1;
+      if (b.order != null) return 1;
+      return compareBySchedule(todayStr)(a, b);
+    });
+    setOrderedSiteIds(prev => {
+      const currentIds = new Set(sorted.map(s => s.id));
+      const filtered = prev.filter(id => currentIds.has(id));
+      const newIds = sorted.filter(s => !filtered.includes(s.id)).map(s => s.id);
+      const result = [...filtered, ...newIds];
+      orderedIdsRef.current = result;
+      return result;
+    });
+  }, [mainActiveSites]);
+
+  const activateDrag = useCallback((siteId, startTouchY) => {
+    const originalOrder = [...orderedIdsRef.current];
+    const srcIdx = originalOrder.indexOf(siteId);
+    if (srcIdx < 0) return;
+
+    // 1. Snapshot rects BEFORE re-render (while original card is still in DOM)
+    const initialRects = {};
+    originalOrder.forEach(id => {
+      const el = itemRefsRef.current[id];
+      if (el) initialRects[id] = el.getBoundingClientRect();
+    });
+    const cardH = initialRects[siteId]?.height || 80;
+    dragCardHeightRef.current = cardH;
+    const touchOffset = startTouchY - (initialRects[siteId]?.top || 0);
+
+    isDragActive.current = true;
+    if (navigator.vibrate) navigator.vibrate(40);
+
+    // 2. Force synchronous render: card → placeholder, ghost becomes visible immediately
+    flushSync(() => setDraggingId(siteId));
+
+    // 3. Ghost is now in DOM and visible — position it right away
+    if (ghostRef.current) ghostRef.current.style.top = `${startTouchY - touchOffset}px`;
+
+    let virtualOrder = [...originalOrder];
+    let virtualSrcIdx = srcIdx;
+
+    const applyTransforms = () => {
+      virtualOrder.forEach((id, vIdx) => {
+        if (id === siteId) return;
+        const origIdx = originalOrder.indexOf(id);
+        const delta = (vIdx - origIdx) * cardH;
+        const el = itemRefsRef.current[id];
+        if (!el) return;
+        el.style.transform = delta ? `translateY(${delta}px)` : '';
+        el.style.transition = 'transform 0.18s ease';
+        el.style.willChange = 'transform';
+      });
+    };
+
+    const onMove = (e) => {
+      if (!isDragActive.current) return;
+      e.preventDefault();
+      const touchY = e.touches[0].clientY;
+
+      if (ghostRef.current) ghostRef.current.style.top = `${touchY - touchOffset}px`;
+
+      let newIdx = virtualSrcIdx;
+      originalOrder.forEach((id, origIdx) => {
+        if (id === siteId) return;
+        const rect = initialRects[id];
+        if (rect && touchY > rect.top + rect.height / 2) newIdx = origIdx;
+      });
+
+      if (newIdx !== virtualSrcIdx) {
+        const arr = [...virtualOrder];
+        const from = arr.indexOf(siteId);
+        arr.splice(from, 1);
+        arr.splice(newIdx, 0, siteId);
+        virtualOrder = arr;
+        virtualSrcIdx = arr.indexOf(siteId);
+        applyTransforms();
+      }
+    };
+
+    const onEnd = () => {
+      isDragActive.current = false;
+      document.removeEventListener('touchmove', onMove);
+
+      virtualOrder.forEach(id => {
+        const el = itemRefsRef.current[id];
+        if (el) { el.style.transform = ''; el.style.transition = ''; el.style.willChange = ''; }
+      });
+
+      setDraggingId(null);
+      justDraggedRef.current = true;
+      setTimeout(() => { justDraggedRef.current = false; }, 300);
+
+      orderedIdsRef.current = [...virtualOrder];
+      setOrderedSiteIds([...virtualOrder]);
+      updateSitesOrderRef.current?.(virtualOrder.map((id, idx) => ({ id, order: idx })));
+    };
+
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { once: true });
+  }, []);
+
+  const applyOrder = (ids) => {
+    orderedIdsRef.current = ids;
+    setOrderedSiteIds(ids);
+    updateSitesOrder(ids.map((id, idx) => ({ id, order: idx })));
+  };
+
+  // 정렬 버튼: 실측일·시공일 규칙으로 다시 정렬
+  const handleSortBySchedule = () => {
+    const ids = [...mainActiveSites].sort(compareBySchedule(toLocalDateStr())).map(s => s.id);
+    applyOrder(ids);
+    showToast('실측일·시공일 기준으로 정렬했습니다');
+  };
+
+  // ─── 복수 선택 이동 ──────────────────────────────────────────────────────────
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const exitSelectMode = () => { setSelectMode(false); setSelectedIds(new Set()); };
+  const moveSelected = (dir) => {
+    if (selectedIds.size === 0) return;
+    const arr = [...orderedIdsRef.current];
+    let moved = false;
+    if (dir < 0) {
+      for (let i = 1; i < arr.length; i++) {
+        if (selectedIds.has(arr[i]) && !selectedIds.has(arr[i - 1])) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; moved = true; }
+      }
+    } else {
+      for (let i = arr.length - 2; i >= 0; i--) {
+        if (selectedIds.has(arr[i]) && !selectedIds.has(arr[i + 1])) { [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]]; moved = true; }
+      }
+    }
+    if (moved) applyOrder(arr);
+  };
+
+  const toggleTodoGroup = (name) => {
+    setExpandedTodoGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name); else next.add(name);
+      try { localStorage.setItem('dash_todo_expanded', JSON.stringify([...next])); } catch {}
+      return next;
+    });
+  };
+
+  // ─── 현장 카드 ───────────────────────────────────────────────────────────────
+  const renderSiteCard = (site, { isLast, draggable }) => {
+    const viewerImages = getSiteImages(site);
+    const measureList = getImageList(site, 'measure');
+    const quoteList = getImageList(site, 'quote');
+    const isSelected = selectMode && draggable && selectedIds.has(site.id);
+    const thumb = (url, alt, count, startIndex) => (
+      <div style={{ position: 'relative', flexShrink: 0 }}>
+        <img
+          src={url} alt={alt}
+          style={{ width: 52, height: 74, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in', display: 'block' }}
+          onClick={e => { e.stopPropagation(); setActiveSiteViewer({ images: viewerImages, startIndex }); }}
+        />
+        {count > 1 && (
+          <span style={{ position: 'absolute', right: 3, bottom: 3, background: 'rgba(0,0,0,0.65)', color: '#fff', fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '1px 5px', pointerEvents: 'none' }}>
+            {count}
+          </span>
+        )}
+      </div>
+    );
+    return (
+      <div
+        style={{
+          background: isSelected ? 'var(--primary-light)' : 'var(--surface)',
+          borderBottom: isLast ? 'none' : '1px solid var(--border)',
+          padding: '12px 16px', cursor: 'pointer', opacity: draggable ? 1 : 0.85,
+        }}
+        onClick={() => {
+          if (justDraggedRef.current) return;
+          if (selectMode && draggable) toggleSelect(site.id);
+          else setSelectedSite(site);
+        }}
+      >
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {selectMode && draggable && (
+            <div style={{
+              width: 24, height: 24, borderRadius: '50%', flexShrink: 0,
+              border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--text-4)'}`,
+              background: isSelected ? 'var(--primary)' : 'transparent',
+              color: '#fff', fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              {isSelected ? '✓' : ''}
+            </div>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {/* 현장명이 길면 실측지·견적서가 다음 줄로 내려감 */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 10, rowGap: 8 }}>
+              <div style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
+                <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
+                  {site.companyName}
+                </div>
+                <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>
+                  {site.siteName}
+                </div>
+                {(site.measureDate || site.constructDate) && (
+                  <div style={{ fontSize: 13, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {site.measureDate && <span style={{ color: '#34D399', whiteSpace: 'nowrap' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
+                    {site.constructDate && <span style={{ color: '#FB923C', whiteSpace: 'nowrap' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
+                  </div>
+                )}
+              </div>
+              {viewerImages.length > 0 && (
+                <div style={{ display: 'flex', gap: 4, flexShrink: 0, marginLeft: 'auto' }}>
+                  {measureList[0] && thumb(measureList[0], '실측지', measureList.length, 0)}
+                  {quoteList[0] && thumb(quoteList[0], '견적서', quoteList.length, measureList.length)}
+                </div>
+              )}
+            </div>
+            {hasAS(site) && (
+              <div style={{ marginTop: 6, fontSize: 14, color: 'var(--text-1)', background: 'var(--red-light)', borderRadius: 8, padding: '6px 10px', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                <span style={{ color: AS_COLOR, fontWeight: 800, marginRight: 6 }}>AS</span>{site.asContent}
+              </div>
+            )}
+            {site.memo && (
+              <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 6, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.4 }}>
+                {site.memo}
+              </div>
+            )}
+            <div style={{ marginTop: 8 }}>
+              <SiteSelects
+                values={site}
+                onChange={(key, value) => updateSite({ id: site.id, [key]: value })}
+              />
+            </div>
+          </div>
+          {draggable && (
+            <div
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                activateDrag(site.id, e.touches[0].clientY);
+              }}
+              onClick={e => e.stopPropagation()}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 0 8px 6px', cursor: 'grab', flexShrink: 0, touchAction: 'none', alignSelf: 'center' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
+                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
+                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const skBase = { background: 'var(--border)', borderRadius: 4, animation: 'skeletonPulse 1.5s ease-in-out infinite' };
   const DashboardSkeleton = () => (
@@ -799,18 +943,34 @@ const [selectedTodo, setSelectedTodo] = useState(null);
               </div>
             ) : (
               <div className="card" style={{ overflow: 'hidden' }}>
-                {todoGroups.map((group, gi) => (
+                {todoGroups.map((group, gi) => {
+                  const total = group.sites.reduce((n, sg) => n + sg.todos.length, 0);
+                  const collapsible = total >= 3;
+                  const expanded = !collapsible || expandedTodoGroups.has(group.companyName);
+                  const hasUrgent = group.sites.some(sg => sg.todos.some(t => t.dueDate && t.dueDate <= tomorrowStr));
+                  return (
                   <div key={group.companyName}>
-                    <div style={{ padding: '10px 16px 6px', fontSize: 18, fontWeight: 800, color: 'var(--text-1)', borderTop: gi > 0 ? '2px solid var(--border)' : 'none' }}>
-                      {group.companyName}
+                    <div
+                      style={{ padding: '10px 16px 6px', fontSize: 18, fontWeight: 800, color: 'var(--text-1)', borderTop: gi > 0 ? '2px solid var(--border)' : 'none', display: 'flex', alignItems: 'center', gap: 8, cursor: collapsible ? 'pointer' : 'default' }}
+                      onClick={collapsible ? () => toggleTodoGroup(group.companyName) : undefined}
+                    >
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.companyName}</span>
+                      {collapsible && (
+                        <>
+                          {!expanded && hasUrgent && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--red)', flexShrink: 0 }} />}
+                          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', flexShrink: 0 }}>{total}개</span>
+                          <span style={{ display: 'inline-block', fontSize: 12, color: 'var(--text-2)', transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.2s', flexShrink: 0 }}>▼</span>
+                        </>
+                      )}
                     </div>
-                    {group.sites.map(sg => (
+                    {expanded && group.sites.map(sg => (
                       <div key={sg.siteKey}>
                         <div style={{ padding: '4px 16px 4px 20px', fontSize: 14, fontWeight: 600, color: 'var(--primary)' }}>
                           {sg.siteName}
                         </div>
                         {sg.todos.map((todo) => {
                           const isOverdue = todo.dueDate && todo.dueDate < todayStr;
+                          const isUrgent = todo.dueDate && todo.dueDate <= tomorrowStr;
                           return (
                             <SwipeableItem key={todo.id} onDelete={() => deleteTodo(todo.id)}>
                               <div
@@ -821,18 +981,18 @@ const [selectedTodo, setSelectedTodo] = useState(null);
                                   onClick={(e) => { e.stopPropagation(); toggleTodo(todo); }}
                                   style={{
                                     width: 22, height: 22, borderRadius: 6, flexShrink: 0,
-                                    border: `2px solid var(--border)`,
+                                    border: `2px solid var(--text-4)`,
                                     background: 'transparent',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     color: '#fff', fontSize: 11, fontWeight: 700,
                                   }}
                                 />
                                 <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div style={{ fontSize: 16, color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <div style={{ fontSize: 16, fontWeight: 500, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {todo.content}
                                   </div>
                                   {todo.dueDate && (
-                                    <div style={{ fontSize: 14, marginTop: 2, color: isOverdue ? 'var(--red)' : 'var(--text-4)', fontWeight: isOverdue ? 600 : 400 }}>
+                                    <div style={{ fontSize: 15, marginTop: 3, color: isUrgent ? 'var(--red)' : 'var(--text-2)', fontWeight: isUrgent ? 700 : 500 }}>
                                       {isOverdue && '⚠ '}{fmtDateTime(todo.dueDate, todo.dueTime)}
                                     </div>
                                   )}
@@ -844,7 +1004,8 @@ const [selectedTodo, setSelectedTodo] = useState(null);
                       </div>
                     ))}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -908,80 +1069,87 @@ const [selectedTodo, setSelectedTodo] = useState(null);
           {/* 5. 진행중 현장 */}
           {(mainActiveSites.length > 0 || completedActiveSites.length > 0) && (
             <div className="section">
-              <div className="section-title">진행 중 현장</div>
-              <div className="card" style={{ overflow: 'hidden' }}>
-                {displayedMainSites.map((site, idx) => {
-                  const sc = QUICK_STATUS_COLORS[site.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
-                  const viewerImages = [
-                    site.measureImageUrl && { url: site.measureImageUrl, label: '실측지' },
-                    site.quoteImageUrl   && { url: site.quoteImageUrl,   label: '견적서' },
-                  ].filter(Boolean);
+              <div className="section-title">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  진행 중 현장
+                  <button
+                    onClick={handleSortBySchedule}
+                    aria-label="실측일·시공일 기준 정렬"
+                    style={{ fontSize: 13, fontWeight: 600, color: 'var(--primary)', background: 'var(--primary-light)', padding: '4px 10px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <span style={{ fontSize: 14, lineHeight: 1 }}>↻</span> 정렬
+                  </button>
+                </div>
+                {mainActiveSites.length > 1 && (
+                  <button
+                    onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+                    style={{ fontSize: 13, fontWeight: 600, color: selectMode ? '#fff' : 'var(--text-2)', background: selectMode ? 'var(--primary)' : 'var(--surface)', border: '1px solid var(--border)', padding: '4px 10px', borderRadius: 8 }}
+                  >
+                    {selectMode ? '완료' : '선택 이동'}
+                  </button>
+                )}
+              </div>
+              <div className="card" style={{ overflow: 'hidden' }} ref={dragListRef}>
+                {displayedSortedSites.map((site, idx) => {
+                  const isDragging = draggingId === site.id;
                   return (
-                    <SwipeableItem key={site.id} onDelete={() => deleteSite(site.id)}>
-                      <div
-                        style={{ background: 'var(--surface)', borderBottom: idx < displayedMainSites.length - 1 ? '1px solid var(--border)' : 'none', padding: '12px 16px', cursor: 'pointer' }}
-                        onClick={() => setSelectedSite(site)}
-                      >
-                        <div style={{ display: 'flex', gap: 10 }}>
-                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                            <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
-                              {site.companyName}
-                            </div>
-                            <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>
-                              {site.siteName}
-                            </div>
-                            {(site.measureDate || site.constructDate) && (
-                              <div style={{ fontSize: 13, marginBottom: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                {site.measureDate && <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
-                                {site.constructDate && <span style={{ color: '#FB923C' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
-                              </div>
-                            )}
-                            {site.memo && (
-                              <div style={{ fontSize: 13, color: 'var(--text-4)', marginBottom: 6, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.4 }}>
-                                {site.memo}
-                              </div>
-                            )}
-                            <select
-                              value={site.status || QUICK_STATUSES[0]}
-                              onClick={e => e.stopPropagation()}
-                              onChange={e => { e.stopPropagation(); updateSite({ ...site, status: e.target.value }); }}
-                              style={{ fontSize: 13, fontWeight: 700, padding: '0 8px', height: 30, width: 140, borderRadius: 8, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}`, cursor: 'pointer' }}
-                            >
-                              {QUICK_STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
-                            </select>
-                          </div>
-                          {viewerImages.length > 0 && (
-                            <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignSelf: 'flex-end' }}>
-                              {site.measureImageUrl && (
-                                <img
-                                  src={site.measureImageUrl} alt="실측지"
-                                  style={{ width: 70, height: 100, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in', display: 'block' }}
-                                  onClick={e => { e.stopPropagation(); setActiveSiteViewer({ images: viewerImages, startIndex: 0 }); }}
-                                />
-                              )}
-                              {site.quoteImageUrl && (
-                                <img
-                                  src={site.quoteImageUrl} alt="견적서"
-                                  style={{ width: 70, height: 100, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in', display: 'block' }}
-                                  onClick={e => { e.stopPropagation(); setActiveSiteViewer({ images: viewerImages, startIndex: site.measureImageUrl ? 1 : 0 }); }}
-                                />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </SwipeableItem>
+                    <div
+                      key={site.id}
+                      ref={el => { if (el) itemRefsRef.current[site.id] = el; else delete itemRefsRef.current[site.id]; }}
+                      style={{ willChange: 'transform' }}
+                    >
+                      {isDragging ? (
+                        <div style={{ height: dragCardHeightRef.current, background: 'var(--bg)', borderBottom: '1px solid var(--border)' }} />
+                      ) : (
+                        <SwipeableItem onDelete={() => deleteSite(site.id)}>
+                          {renderSiteCard(site, { isLast: idx === displayedSortedSites.length - 1, draggable: true })}
+                        </SwipeableItem>
+                      )}
+                    </div>
                   );
                 })}
-                {mainActiveSites.length > 5 && !showAllActiveSites && (
+                {/* 드래그 고스트 카드 */}
+                {createPortal(
+                  <div ref={ghostRef} style={{ position: 'fixed', top: 0, left: 0, right: 0, padding: '0 16px', zIndex: 9999, pointerEvents: 'none', display: draggingId ? 'block' : 'none', willChange: 'top' }}>
+                    {(() => {
+                      const ghost = sortedActiveSites.find(s => s.id === draggingId);
+                      if (!ghost) return null;
+                      const sc = QUICK_STATUS_COLORS[ghost.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
+                      return (
+                        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '12px 16px', boxShadow: '0 16px 40px rgba(0,0,0,0.28)', transform: 'scale(1.05)', border: '2px solid var(--primary-light)' }}>
+                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ghost.companyName}</div>
+                              <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>{ghost.siteName}</div>
+                              {(ghost.measureDate || ghost.constructDate) && (
+                                <div style={{ fontSize: 13, marginTop: 4, display: 'flex', gap: 6 }}>
+                                  {ghost.measureDate && <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(ghost.measureDate)}`}</span>}
+                                  {ghost.constructDate && <span style={{ color: '#FB923C' }}>{`시공 ${fmtDate(ghost.constructDate)}`}</span>}
+                                </div>
+                              )}
+                              <div style={{ marginTop: 8, display: 'inline-block', fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 6, background: sc.bg, color: sc.color }}>{ghost.status}</div>
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+                              <div style={{ width: 18, height: 2, background: 'var(--primary)', borderRadius: 1 }} />
+                              <div style={{ width: 18, height: 2, background: 'var(--primary)', borderRadius: 1 }} />
+                              <div style={{ width: 18, height: 2, background: 'var(--primary)', borderRadius: 1 }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>,
+                  document.body
+                )}
+                {sortedActiveSites.length > 5 && !showAllActiveSites && !selectMode && (
                   <div
                     style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: 'var(--primary)', fontWeight: 600, cursor: 'pointer', borderTop: '1px solid var(--border)', background: 'var(--surface)' }}
                     onClick={() => setShowAllActiveSites(true)}
                   >
-                    +{mainActiveSites.length - 5}건 더보기
+                    +{sortedActiveSites.length - 5}건 더보기
                   </div>
                 )}
-                {showAllActiveSites && mainActiveSites.length > 5 && (
+                {showAllActiveSites && !selectMode && sortedActiveSites.length > 5 && (
                   <div
                     style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: 'var(--text-3)', fontWeight: 600, cursor: 'pointer', borderTop: '1px solid var(--border)', background: 'var(--surface)' }}
                     onClick={() => setShowAllActiveSites(false)}
@@ -999,72 +1167,16 @@ const [selectedTodo, setSelectedTodo] = useState(null);
                       <span style={{ display: 'inline-block', transform: showCompletedActive ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.2s', fontSize: 11 }}>▼</span>
                       시공완료 {completedActiveSites.length}개
                     </button>
-                    {showCompletedActive && completedActiveSites.map((site, idx) => {
-                      const sc = QUICK_STATUS_COLORS[site.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
-                      const viewerImages = [
-                        site.measureImageUrl && { url: site.measureImageUrl, label: '실측지' },
-                        site.quoteImageUrl   && { url: site.quoteImageUrl,   label: '견적서' },
-                      ].filter(Boolean);
-                      return (
-                        <SwipeableItem key={site.id} onDelete={() => deleteSite(site.id)}>
-                          <div
-                            style={{ background: 'var(--surface)', borderBottom: idx < completedActiveSites.length - 1 ? '1px solid var(--border)' : 'none', padding: '12px 16px', cursor: 'pointer', opacity: 0.85 }}
-                            onClick={() => setSelectedSite(site)}
-                          >
-                            <div style={{ display: 'flex', gap: 10 }}>
-                              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                                <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
-                                  {site.companyName}
-                                </div>
-                                <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>
-                                  {site.siteName}
-                                </div>
-                                {(site.measureDate || site.constructDate) && (
-                                  <div style={{ fontSize: 13, marginBottom: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                    {site.measureDate && <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
-                                    {site.constructDate && <span style={{ color: '#FB923C' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
-                                  </div>
-                                )}
-                                {site.memo && (
-                                  <div style={{ fontSize: 13, color: 'var(--text-4)', marginBottom: 6, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.4 }}>
-                                    {site.memo}
-                                  </div>
-                                )}
-                                <select
-                                  value={site.status || QUICK_STATUSES[0]}
-                                  onClick={e => e.stopPropagation()}
-                                  onChange={e => { e.stopPropagation(); updateSite({ ...site, status: e.target.value }); }}
-                                  style={{ fontSize: 13, fontWeight: 700, padding: '0 8px', height: 30, width: 140, borderRadius: 8, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}`, cursor: 'pointer' }}
-                                >
-                                  {QUICK_STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
-                                </select>
-                              </div>
-                              {viewerImages.length > 0 && (
-                                <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignSelf: 'flex-end' }}>
-                                  {site.measureImageUrl && (
-                                    <img
-                                      src={site.measureImageUrl} alt="실측지"
-                                      style={{ width: 70, height: 100, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in', display: 'block' }}
-                                      onClick={e => { e.stopPropagation(); setActiveSiteViewer({ images: viewerImages, startIndex: 0 }); }}
-                                    />
-                                  )}
-                                  {site.quoteImageUrl && (
-                                    <img
-                                      src={site.quoteImageUrl} alt="견적서"
-                                      style={{ width: 70, height: 100, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in', display: 'block' }}
-                                      onClick={e => { e.stopPropagation(); setActiveSiteViewer({ images: viewerImages, startIndex: site.measureImageUrl ? 1 : 0 }); }}
-                                    />
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </SwipeableItem>
-                      );
-                    })}
+                    {showCompletedActive && completedActiveSites.map((site, idx) => (
+                      <SwipeableItem key={site.id} onDelete={() => deleteSite(site.id)}>
+                        {renderSiteCard(site, { isLast: idx === completedActiveSites.length - 1, draggable: false })}
+                      </SwipeableItem>
+                    ))}
                   </>
                 )}
               </div>
+              {/* 선택 이동 툴바에 마지막 카드가 가려지지 않도록 여백 */}
+              {selectMode && <div style={{ height: 72 }} />}
             </div>
           )}
         </>
@@ -1107,11 +1219,46 @@ const [selectedTodo, setSelectedTodo] = useState(null);
           onClose={() => setSelectedSite(null)}
           onUpdateSite={updateSite}
           onEdit={() => {
-            const id = selectedSite.id;
+            // 현장탭으로 이동하지 않고 홈에서 바로 수정 (최신 데이터 기준)
+            const fresh = sites.find(s => s.id === selectedSite.id) || selectedSite;
             setSelectedSite(null);
-            navigate('/sites', { state: { editSiteId: id } });
+            setEditingSite(fresh);
           }}
         />
+      )}
+      {editingSite && (
+        <SiteModal
+          site={editingSite}
+          companies={companies}
+          onClose={() => setEditingSite(null)}
+          onSave={(form) => { updateSite({ ...form, id: editingSite.id }); setEditingSite(null); }}
+        />
+      )}
+      {selectMode && createPortal(
+        <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(var(--nav-height) + 12px + env(safe-area-inset-bottom, 0px))', width: 'calc(100% - 32px)', maxWidth: 448, zIndex: 900, background: 'var(--surface)', borderRadius: 14, boxShadow: 'var(--shadow-lg)', border: '1px solid var(--border)', padding: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)', padding: '0 6px', flexShrink: 0 }}>{selectedIds.size}개 선택</span>
+          <button
+            onClick={() => moveSelected(-1)}
+            disabled={selectedIds.size === 0}
+            style={{ flex: 1, height: 42, borderRadius: 10, fontSize: 15, fontWeight: 700, background: 'var(--primary-light)', color: 'var(--primary)', opacity: selectedIds.size === 0 ? 0.4 : 1 }}
+          >
+            ▲ 위로
+          </button>
+          <button
+            onClick={() => moveSelected(1)}
+            disabled={selectedIds.size === 0}
+            style={{ flex: 1, height: 42, borderRadius: 10, fontSize: 15, fontWeight: 700, background: 'var(--primary-light)', color: 'var(--primary)', opacity: selectedIds.size === 0 ? 0.4 : 1 }}
+          >
+            ▼ 아래로
+          </button>
+          <button
+            onClick={exitSelectMode}
+            style={{ height: 42, padding: '0 12px', borderRadius: 10, fontSize: 14, fontWeight: 700, background: 'var(--primary)', color: '#fff', flexShrink: 0 }}
+          >
+            완료
+          </button>
+        </div>,
+        document.body
       )}
       {activeSiteViewer && (
         <ImageViewer
