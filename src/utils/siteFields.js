@@ -9,7 +9,19 @@ export const SACHUM_STYLE = {
 };
 
 export const TEAM_OPTIONS = ['병도', '진진', '정품', 'EM', '윈', '태성'];
-export const TEAM_STYLE = { bg: '#F5F3FF', color: '#7C3AED' };
+// 팀별 색상
+export const TEAM_STYLES = {
+  '병도': { bg: '#EEF2FF', color: '#4F46E5' },
+  '진진': { bg: '#FDF2F8', color: '#DB2777' },
+  '정품': { bg: '#ECFDF5', color: '#059669' },
+  'EM':   { bg: '#FEFCE8', color: '#CA8A04' },
+  '윈':   { bg: '#ECFEFF', color: '#0891B2' },
+  '태성': { bg: '#F5F3FF', color: '#7C3AED' },
+};
+const TEAM_FALLBACK = { bg: '#F5F3FF', color: '#7C3AED' };
+export function teamStyle(team) {
+  return TEAM_STYLES[team] || TEAM_FALLBACK;
+}
 
 // ─── 실측지 / 견적서 이미지 (단일 → 복수 호환) ─────────────────────────────────
 // 기존 데이터(measureImageUrl 단일 필드)는 그대로 읽고, 새 데이터는 *Urls 배열을 사용

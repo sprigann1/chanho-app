@@ -6,7 +6,7 @@ import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import SwipeableItem from '../components/SwipeableItem';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
-import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료'];
@@ -604,7 +604,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
                 options={TEAM_OPTIONS}
                 value={form.constructTeam}
                 onChange={v => set('constructTeam', v)}
-                styleFor={() => TEAM_STYLE}
+                styleFor={teamStyle}
               />
             </div>
             <div className="form-group">
@@ -797,7 +797,7 @@ function SiteDetailModal({ site, onClose, onEdit }) {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <StatusBadge status={site.status} />
               {site.sachumStatus && <StatusBadge status={site.sachumStatus} style={{ background: SACHUM_STYLE[site.sachumStatus]?.bg, color: SACHUM_STYLE[site.sachumStatus]?.color }} />}
-              {site.constructTeam && <StatusBadge status={site.constructTeam} style={{ background: TEAM_STYLE.bg, color: TEAM_STYLE.color }} />}
+              {site.constructTeam && <StatusBadge status={site.constructTeam} style={{ background: teamStyle(site.constructTeam).bg, color: teamStyle(site.constructTeam).color }} />}
             </div>
           </div>
           <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--primary)' }}>{site.companyName}</div>

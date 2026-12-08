@@ -8,7 +8,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, statusOptionsFor } from './Sites';
-import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 const QUICK_STATUSES = STATUS_OPTIONS;
 const QUICK_STATUS_COLORS = {
@@ -142,7 +142,7 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
 function SiteSelects({ values, onChange, height = 30 }) {
   const sc = QUICK_STATUS_COLORS[values.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
   const sa = SACHUM_STYLE[values.sachumStatus];
-  const team = values.constructTeam ? TEAM_STYLE : null;
+  const team = values.constructTeam ? teamStyle(values.constructTeam) : null;
   const base = { flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, padding: '0 4px', height, borderRadius: 8, cursor: 'pointer' };
   const emptyStyle = { background: 'var(--bg)', color: 'var(--text-3)', border: '1.5px dashed var(--border)' };
   const stop = e => e.stopPropagation();
