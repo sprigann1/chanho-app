@@ -34,6 +34,7 @@ export function getSiteImages(site) {
 // 1. 실측일·시공일 중 가장 빠른 날짜 기준
 // 2. 같은 날짜면 실측일 우선
 // 3. 오늘 이전(이미 지난) 실측일은 무시
+// 4. 완료되지 않은 AS의 AS 날짜도 포함 (같은 날짜면 실측 → 시공 → AS 순)
 export function scheduleKey(site, todayStr = toLocalDateStr()) {
   const candidates = [];
   if (site.measureDate && site.measureDate >= todayStr) {
@@ -41,6 +42,9 @@ export function scheduleKey(site, todayStr = toLocalDateStr()) {
   }
   if (site.constructDate) {
     candidates.push({ date: site.constructDate, rank: 1, time: site.constructTime || '' });
+  }
+  if (site.asDate && hasAS(site)) {
+    candidates.push({ date: site.asDate, rank: 2, time: site.asTime || '' });
   }
   if (candidates.length === 0) return null;
   candidates.sort(compareKey);
