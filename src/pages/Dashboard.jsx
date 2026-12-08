@@ -8,7 +8,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
 import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, statusOptionsFor } from './Sites';
-import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, compareBySchedule, hasAS, AS_COLOR } from '../utils/siteFields';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 const QUICK_STATUSES = STATUS_OPTIONS;
 const QUICK_STATUS_COLORS = {
@@ -94,9 +94,21 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
                 <div style={{ fontSize: 14, color: STATUS_COMPANY_COLOR[curStatus] || 'var(--primary)', fontWeight: 600, marginBottom: 6 }}>{site.companyName}</div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ fontSize: 13, display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+                    {status === 'AS' && <span style={{ color: AS_COLOR, fontWeight: 600 }}>{site.asDate ? `AS ${fmtDateTime(site.asDate, site.asTime)}` : 'AS 날짜 미정'}</span>}
                     {site.measureDate && <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
                     {site.constructDate && <span style={{ color: '#FB923C' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
                   </div>
+                  {status === 'AS' ? (
+                    <button
+                      onClick={e => {
+                        e.stopPropagation();
+                        if (window.confirm(`'${site.siteName}' AS를 완료 처리할까요?`)) onUpdateSite({ id: site.id, asStatus: AS_DONE });
+                      }}
+                      style={{ fontSize: 13, fontWeight: 700, height: 30, padding: '0 10px', borderRadius: 6, background: 'var(--green-light)', color: 'var(--green)', border: '1.5px solid var(--green)', flexShrink: 0, marginTop: -5 }}
+                    >
+                      AS완료
+                    </button>
+                  ) : (
                   <select
                     value={curStatus}
                     onClick={e => e.stopPropagation()}
@@ -105,6 +117,7 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
                   >
                     {statusOptionsFor(curStatus).map(st => <option key={st} value={st}>{st}</option>)}
                   </select>
+                  )}
                 </div>
               </div>
             );
@@ -226,9 +239,12 @@ function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
                 <span style={{ color: 'var(--text-2)' }}>{site.address}</span>
               </div>
             )}
-            {hasAS(site) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ color: AS_COLOR, fontWeight: 700 }}>AS 내용</span>
+            {hasASContent(site) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ color: site.asStatus === AS_DONE ? 'var(--green)' : AS_COLOR, fontWeight: 700 }}>
+                  {site.asStatus === AS_DONE ? 'AS 완료' : 'AS 내용'}
+                  {site.asDate && <span style={{ color: 'var(--text-2)', fontWeight: 600, marginLeft: 8 }}>{fmtDateTime(site.asDate, site.asTime)}</span>}
+                </span>
                 <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
               </div>
             )}
@@ -777,7 +793,7 @@ export default function Dashboard() {
                 </div>
                 {(site.measureDate || site.constructDate) && (
                   <div style={{ fontSize: 13, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {site.measureDate && <span style={{ color: '#34D399', whiteSpace: 'nowrap' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
+                    {site.measureDate && <span style={{ color: '#34D399', whiteSpace: 'nowrap', fontWeight: 600 }}>{`실측 ${fmtDateTime(site.measureDate, site.measureTime)}`}</span>}
                     {site.constructDate && <span style={{ color: '#FB923C', whiteSpace: 'nowrap' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
                   </div>
                 )}
@@ -790,8 +806,25 @@ export default function Dashboard() {
               )}
             </div>
             {hasAS(site) && (
-              <div style={{ marginTop: 6, fontSize: 14, color: 'var(--text-1)', background: 'var(--red-light)', borderRadius: 8, padding: '6px 10px', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                <span style={{ color: AS_COLOR, fontWeight: 800, marginRight: 6 }}>AS</span>{site.asContent}
+              <div style={{ marginTop: 6, background: 'var(--red-light)', borderRadius: 8, padding: '6px 6px 8px 10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: AS_COLOR, fontWeight: 800, fontSize: 14 }}>AS</span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: site.asDate ? AS_COLOR : 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {site.asDate ? fmtDateTime(site.asDate, site.asTime) : '날짜 미정'}
+                  </span>
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      if (window.confirm(`'${site.siteName}' AS를 완료 처리할까요?`)) updateSite({ id: site.id, asStatus: AS_DONE });
+                    }}
+                    style={{ fontSize: 12, fontWeight: 700, height: 26, padding: '0 10px', borderRadius: 6, background: 'var(--surface)', color: 'var(--green)', border: '1.5px solid var(--green)', flexShrink: 0 }}
+                  >
+                    AS완료
+                  </button>
+                </div>
+                <div style={{ marginTop: 4, fontSize: 14, color: 'var(--text-1)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {site.asContent}
+                </div>
               </div>
             )}
             {site.memo && (

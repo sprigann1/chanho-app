@@ -110,7 +110,7 @@ function NoteDetailModal({ note, onClose, onEdit, onDelete }) {
           <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700, background: cat.bg, color: cat.color, flexShrink: 0 }}>
             {note.category}
           </span>
-          <span style={{ fontSize: 13, color: 'var(--text-4)', flexShrink: 0 }}>{fmtTimestamp(note.createdAt)}</span>
+          <span style={{ fontSize: 13, color: 'var(--text-3)', flexShrink: 0 }}>{fmtTimestamp(note.createdAt)}</span>
         </div>
         <button className="modal-close" onClick={onClose}>✕</button>
       </div>
@@ -196,10 +196,10 @@ function NotesSection({ notes, addNote, editNote, deleteNote }) {
                     <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-1)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {note.title}
                     </span>
-                    <span style={{ fontSize: 12, color: 'var(--text-4)', flexShrink: 0 }}>{fmtTimestamp(note.createdAt)}</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-3)', flexShrink: 0 }}>{fmtTimestamp(note.createdAt)}</span>
                   </div>
                   {note.content && (
-                    <div style={{ fontSize: 13, color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingLeft: 2 }}>
+                    <div style={{ fontSize: 14, color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingLeft: 2 }}>
                       {note.content}
                     </div>
                   )}
@@ -418,7 +418,7 @@ function TodoDetailModal({ todo, onClose, onToggle, onEdit }) {
           {todo.content}
         </div>
         {todo.dueDate && (
-          <div style={{ fontSize: 14, color: isOverdue ? 'var(--red)' : 'var(--text-3)', fontWeight: isOverdue ? 600 : 400 }}>
+          <div style={{ fontSize: 15, color: isOverdue ? 'var(--red)' : 'var(--text-2)', fontWeight: isOverdue ? 700 : 500 }}>
             {isOverdue ? '⚠ 마감 초과 · ' : '마감 · '}{fmtDateTime(todo.dueDate, todo.dueTime)}
           </div>
         )}
@@ -450,14 +450,14 @@ function TodoRow({ todo, onToggle, onEdit, isDone }) {
 
   return (
     <div
-      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: 'var(--surface)', opacity: isDone ? 0.55 : 1 }}
+      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: 'var(--surface)', opacity: isDone ? 0.7 : 1 }}
       onClick={onEdit}
     >
       <button
         onClick={(e) => { e.stopPropagation(); onToggle(todo); }}
         style={{
           width: 22, height: 22, borderRadius: 6, flexShrink: 0,
-          border: `2px solid ${isDone ? 'var(--green)' : isOverdue ? 'var(--red)' : 'var(--border)'}`,
+          border: `2px solid ${isDone ? 'var(--green)' : isOverdue ? 'var(--red)' : 'var(--text-4)'}`,
           background: isDone ? 'var(--green)' : 'transparent',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: '#fff', fontSize: 12, fontWeight: 700,
@@ -466,15 +466,15 @@ function TodoRow({ todo, onToggle, onEdit, isDone }) {
         {isDone && '✓'}
       </button>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 16, fontWeight: 500, color: 'var(--text-3)', textDecoration: isDone ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-1)', textDecoration: isDone ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {todo.content}
         </div>
-        <div style={{ fontSize: 14, marginTop: 2, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 14, marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{todo.companyName}</span>
-          <span style={{ color: 'var(--text-4)' }}>·</span>
-          <span style={{ color: 'var(--text-3)' }}>{todo.siteName}</span>
+          <span style={{ color: 'var(--text-3)' }}>·</span>
+          <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>{todo.siteName}</span>
           {todo.dueDate && (
-            <span style={{ color: isOverdue ? 'var(--red)' : 'var(--text-4)', fontWeight: isOverdue ? 600 : 400 }}>
+            <span style={{ color: isOverdue ? 'var(--red)' : 'var(--text-2)', fontWeight: isOverdue ? 700 : 500 }}>
               {isOverdue && '⚠ '}{fmtDateTime(todo.dueDate, todo.dueTime)}
             </span>
           )}

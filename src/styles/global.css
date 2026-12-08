@@ -1114,3 +1114,49 @@ select.form-input {
   font-size: 14px;
   color: var(--text-3);
 }
+
+/* ─── Calendar (redesign) ─────────────────────────────────────────────────── */
+:root {
+  --cal-measure: #2563EB;   --cal-measure-bg: #EEF3FF;
+  --cal-construct: #E8590C; --cal-construct-bg: #FFF1E8;
+  --cal-collect: #DC2626;   --cal-collect-bg: #FEEFEF;
+  --cal-todo: #0F9F6E;      --cal-todo-bg: #E8F7F0;
+  --cal-line: rgba(15, 23, 42, 0.06);
+}
+[data-theme="dark"] {
+  --cal-measure: #8DB4FF;   --cal-measure-bg: rgba(96, 140, 255, 0.16);
+  --cal-construct: #FDB07A; --cal-construct-bg: rgba(251, 146, 60, 0.16);
+  --cal-collect: #FCA5A5;   --cal-collect-bg: rgba(248, 113, 113, 0.16);
+  --cal-todo: #6EE7B7;      --cal-todo-bg: rgba(52, 211, 153, 0.15);
+  --cal-line: rgba(255, 255, 255, 0.06);
+}
+.cal-icon-btn {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text-1); box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease;
+}
+.cal-icon-btn:active { transform: scale(0.92); }
+.cal-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 32px; padding: 0 12px; border-radius: 16px;
+  font-size: 13px; font-weight: 700; color: var(--text-2);
+  background: var(--surface); border: 1px solid var(--border);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.cal-chip-dot { width: 7px; height: 7px; border-radius: 50%; }
+.cal-cell { transition: background 0.12s ease; }
+.cal-cell:active { background: var(--bg); }
+.cal-pill {
+  font-size: 10px; font-weight: 600; line-height: 1.55;
+  border-radius: 4px; padding: 0 2px 0 4px; letter-spacing: -0.3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-left: 2px solid currentColor;
+}
+.cal-stat {
+  background: var(--surface); border-radius: 16px; padding: 12px 12px 14px;
+  box-shadow: var(--shadow-sm); text-align: left; cursor: pointer;
+  border: 1px solid transparent; transition: transform 0.12s ease;
+}
+.cal-stat:active { transform: scale(0.97); }

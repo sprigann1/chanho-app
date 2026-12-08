@@ -6,7 +6,7 @@ import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import SwipeableItem from '../components/SwipeableItem';
 import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
-import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, hasAS, AS_COLOR } from '../utils/siteFields';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료'];
@@ -371,84 +371,63 @@ function MultiImageField({ label, urls, onAdd, onRemove, onView, isUploading }) 
   );
 }
 
-// ─── 날짜/시간 선택 (빠른 선택 칩) ─────────────────────────────────────────────
+// ─── 날짜/시간 선택 (한 줄 간단 입력) ──────────────────────────────────────────
 const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
-const HOUR_CHIPS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
-const MINUTE_CHIPS = ['00', '10', '20', '30', '40', '50'];
-const QUICK_DAYS = [['오늘', 0], ['내일', 1], ['모레', 2], ['1주 뒤', 7]];
+// 06:00 ~ 21:30, 30분 단위
+const TIME_OPTIONS = Array.from({ length: 32 }, (_, i) => {
+  const h = 6 + Math.floor(i / 2);
+  return `${String(h).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
+});
 
-function daysFromToday(n) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return toLocalDateStr(d);
-}
-
-function chipStyle(active) {
-  return {
-    padding: '8px 0', borderRadius: 8, fontSize: 14, fontWeight: 600,
-    background: active ? 'var(--primary)' : 'var(--surface)',
-    color: active ? '#fff' : 'var(--text-2)',
-    border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
-  };
+function timeLabel(t) {
+  const [h, m] = t.split(':').map(Number);
+  const period = h < 12 ? '오전' : '오후';
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${period} ${h12}:${String(m).padStart(2, '0')}`;
 }
 
 export function ScheduleField({ date, time, onDateChange, onTimeChange }) {
-  const [hStr = '09', mStr = '00'] = (time || '09:00').split(':');
-  const hour = parseInt(hStr, 10);
-  const pad = (n) => String(n).padStart(2, '0');
+  const t = time || '09:00';
+  // 기존 데이터에 목록에 없는 시간(예: 09:15)이 있으면 그대로 유지되도록 선택지에 추가
+  const options = TIME_OPTIONS.includes(t) ? TIME_OPTIONS : [...TIME_OPTIONS, t].sort();
   const dow = date ? WEEKDAY_KO[new Date(`${date}T00:00:00`).getDay()] : '';
+  const fieldStyle = { minHeight: 44, fontSize: 16, padding: '0 10px' };
 
   return (
-    <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-        {QUICK_DAYS.map(([label, n]) => {
-          const ds = daysFromToday(n);
-          return (
-            <button key={label} type="button" style={chipStyle(date === ds)} onClick={() => onDateChange(ds)}>
-              {label}
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <input
           type="date"
           className="form-input"
           value={date || ''}
           onChange={e => onDateChange(e.target.value)}
-          style={{ flex: 1, minHeight: 42, fontSize: 16, background: 'var(--surface)' }}
+          style={{ ...fieldStyle, width: '100%' }}
         />
         {date && (
-          <button
-            type="button"
-            onClick={() => onDateChange('')}
-            style={{ padding: '0 12px', height: 42, borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--red)', background: 'var(--surface)', border: '1px solid var(--border)', flexShrink: 0 }}
-          >
-            지우기
-          </button>
+          <span style={{ position: 'absolute', right: 38, top: '50%', transform: 'translateY(-50%)', fontSize: 13, fontWeight: 700, color: dow === '일' ? 'var(--red)' : dow === '토' ? 'var(--primary)' : 'var(--text-3)', pointerEvents: 'none' }}>
+            {dow}
+          </span>
         )}
       </div>
+      <select
+        className="form-input"
+        value={t}
+        onChange={e => onTimeChange(e.target.value)}
+        disabled={!date}
+        style={{ ...fieldStyle, width: 112, flex: 'none', opacity: date ? 1 : 0.5 }}
+        aria-label="시간"
+      >
+        {options.map(o => <option key={o} value={o}>{timeLabel(o)}</option>)}
+      </select>
       {date && (
-        <>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-3)', marginTop: 2 }}>시간</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
-            {HOUR_CHIPS.map(h => (
-              <button key={h} type="button" style={chipStyle(hour === h)} onClick={() => onTimeChange(`${pad(h)}:${mStr}`)}>
-                {h}시
-              </button>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
-            {MINUTE_CHIPS.map(m => (
-              <button key={m} type="button" style={chipStyle(mStr === m)} onClick={() => onTimeChange(`${pad(hour)}:${m}`)}>
-                {m}분
-              </button>
-            ))}
-          </div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--primary)', textAlign: 'center', paddingTop: 2 }}>
-            {fmtDateTime(date, time || '09:00')} ({dow})
-          </div>
-        </>
+        <button
+          type="button"
+          onClick={() => onDateChange('')}
+          aria-label="날짜 지우기"
+          style={{ width: 36, height: 44, borderRadius: 8, fontSize: 14, fontWeight: 700, color: 'var(--text-3)', background: 'var(--bg)', flexShrink: 0 }}
+        >
+          ✕
+        </button>
       )}
     </div>
   );
@@ -493,6 +472,9 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     sachumStatus: site.sachumStatus || '',
     constructTeam: site.constructTeam || '',
     asContent: site.asContent || '',
+    asDate: site.asDate || '',
+    asTime: site.asTime || '09:00',
+    asStatus: site.asStatus || '',
     measureImageUrls: getImageList(site, 'measure'),
     quoteImageUrls: getImageList(site, 'quote'),
   } : {
@@ -501,7 +483,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     measureDate: '', constructDate: '',
     measureTime: '09:00', constructTime: '09:00',
     contractAmount: '', collectedAmount: '',
-    status: defaultStatus, asContent: '',
+    status: defaultStatus, asContent: '', asDate: '', asTime: '09:00', asStatus: '',
     sachumStatus: '', constructTeam: '',
     measureImageUrls: [], quoteImageUrls: [],
   });
@@ -585,6 +567,18 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
             <div className="form-group">
               <label className="form-label">AS 내용</label>
               <textarea className="form-input" value={form.asContent} onChange={e => set('asContent', e.target.value)} placeholder="AS 내용 (입력하면 진행 중 현장에 표시됩니다)" rows={2} style={{ resize: 'none' }} />
+              {form.asContent.trim() && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                  <ScheduleField date={form.asDate} time={form.asTime} onDateChange={v => set('asDate', v)} onTimeChange={v => set('asTime', v)} />
+                  <ChipGroup
+                    options={['AS 진행중', AS_DONE]}
+                    columns={2}
+                    value={form.asStatus === AS_DONE ? AS_DONE : 'AS 진행중'}
+                    onChange={v => set('asStatus', v === AS_DONE ? AS_DONE : '')}
+                    styleFor={o => (o === AS_DONE ? { bg: 'var(--green-light)', color: 'var(--green)' } : { bg: 'var(--red-light)', color: AS_COLOR })}
+                  />
+                </div>
+              )}
             </div>
             <div className="form-group">
               <label className="form-label">현장상태</label>
@@ -844,9 +838,12 @@ function SiteDetailModal({ site, onClose, onEdit }) {
                 <span style={{ color: 'var(--text-2)' }}>{site.address}</span>
               </div>
             )}
-            {hasAS(site) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ color: AS_COLOR, fontWeight: 700 }}>AS 내용</span>
+            {hasASContent(site) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ color: site.asStatus === AS_DONE ? 'var(--green)' : AS_COLOR, fontWeight: 700 }}>
+                  {site.asStatus === AS_DONE ? 'AS 완료' : 'AS 내용'}
+                  {site.asDate && <span style={{ color: 'var(--text-2)', fontWeight: 600, marginLeft: 8 }}>{fmtDateTime(site.asDate, site.asTime)}</span>}
+                </span>
                 <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
               </div>
             )}
@@ -905,6 +902,20 @@ function SiteRow({ site, onTap, onStatusChange, showBorder }) {
   );
 }
 
+// 업체 이름 정렬: 숫자 → 영문(ABC) → 한글(가나다) → 기타
+function nameGroup(name) {
+  const c = (name || '').trim().charAt(0);
+  if (/[0-9]/.test(c)) return 0;
+  if (/[A-Za-z]/.test(c)) return 1;
+  if (/[가-힣ㄱ-ㆎ]/.test(c)) return 2;
+  return 3;
+}
+function compareCompanyName(a, b) {
+  const ga = nameGroup(a), gb = nameGroup(b);
+  if (ga !== gb) return ga - gb;
+  return (a || '').localeCompare(b || '', ga === 1 ? 'en' : 'ko', { sensitivity: 'base', numeric: true });
+}
+
 // ─── Main Sites Page ──────────────────────────────────────────────────────────
 export default function Sites() {
   const { companies, sites, todos, addCompany, updateCompany, deleteCompany, addSite, updateSite, deleteSite, addTodo, toggleTodo, deleteTodo, refresh } = useData();
@@ -912,6 +923,13 @@ export default function Sites() {
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(null);
   const [expandedDone, setExpandedDone] = useState({});
+  const [sortMode, setSortMode] = useState(() => {
+    try { return localStorage.getItem('sites_sort_mode') || 'name'; } catch { return 'name'; }
+  });
+  const changeSortMode = (mode) => {
+    setSortMode(mode);
+    try { localStorage.setItem('sites_sort_mode', mode); } catch {}
+  };
   const handledSiteIdRef = useRef(null);
 
   useEffect(() => {
@@ -976,6 +994,7 @@ export default function Sites() {
     const q = search.toLowerCase();
     return c.name.toLowerCase().includes(q) || sites.some(s => s.companyName === c.name && s.siteName.toLowerCase().includes(q));
   }).sort((a, b) => {
+    if (sortMode === 'name') return compareCompanyName(a.name, b.name);
     const dateA = getCompanyEarliestDate(a.name) || '9999-99-99';
     const dateB = getCompanyEarliestDate(b.name) || '9999-99-99';
     return dateA.localeCompare(dateB);
@@ -986,6 +1005,17 @@ export default function Sites() {
       <div className="page-header">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div className="page-title">현장 관리</div>
+          <div style={{ display: 'flex', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 3, gap: 2 }}>
+            {[['name', '이름순'], ['date', '일정순']].map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => changeSortMode(key)}
+                style={{ fontSize: 13, fontWeight: 700, padding: '5px 10px', borderRadius: 7, background: sortMode === key ? 'var(--primary)' : 'transparent', color: sortMode === key ? '#fff' : 'var(--text-2)' }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div style={{ marginTop: 12 }}>
           <div className="search-box">

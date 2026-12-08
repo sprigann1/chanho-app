@@ -66,6 +66,12 @@ export function compareBySchedule(todayStr = toLocalDateStr()) {
 
 // ─── AS ───────────────────────────────────────────────────────────────────────
 export const AS_COLOR = '#EF4444';
-export function hasAS(site) {
+export const AS_DONE = 'AS완료';
+// AS 내용이 적혀 있는지
+export function hasASContent(site) {
   return typeof site?.asContent === 'string' && site.asContent.trim() !== '';
+}
+// 처리해야 할(완료 안 된) AS인지 — 전체현황 AS 수, 진행중 표시 기준
+export function hasAS(site) {
+  return hasASContent(site) && site.asStatus !== AS_DONE;
 }

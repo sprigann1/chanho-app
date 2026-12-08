@@ -4,7 +4,7 @@ import SwipeableModal from '../components/SwipeableModal';
 import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
-import { getSiteImages, hasAS, AS_COLOR } from '../utils/siteFields';
+import { getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 import { StatusBadge, ImageViewer, SiteModal } from './Sites';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -16,19 +16,12 @@ const TYPE_KEYS = [
   { key: 'todo',      label: '할일' },
 ];
 
+// 테마 토큰(global.css의 --cal-*) 사용 — 라이트/다크 모두 대비 확보
 const PILL_CFG = {
-  measure:   { bg: '#DBEAFE', color: '#1E40AF' },
-  construct: { bg: '#FFEDD5', color: '#C2410C' },
-  collect:   { bg: '#FEE2E2', color: '#991B1B' },
-  todo:      { bg: '#D1FAE5', color: '#065F46' },
-};
-
-const FILTER_COLORS = {
-  all:       { bg: 'var(--bg)', color: 'var(--text-2)', border: 'var(--border)' },
-  measure:   { bg: 'var(--bg)', color: '#1E40AF',       border: '#93C5FD' },
-  construct: { bg: 'var(--bg)', color: '#C2410C',       border: '#FDBA74' },
-  collect:   { bg: 'var(--bg)', color: '#991B1B',       border: '#FCA5A5' },
-  todo:      { bg: 'var(--bg)', color: '#065F46',       border: '#6EE7B7' },
+  measure:   { bg: 'var(--cal-measure-bg)',   color: 'var(--cal-measure)' },
+  construct: { bg: 'var(--cal-construct-bg)', color: 'var(--cal-construct)' },
+  collect:   { bg: 'var(--cal-collect-bg)',   color: 'var(--cal-collect)' },
+  todo:      { bg: 'var(--cal-todo-bg)',      color: 'var(--cal-todo)' },
 };
 
 // ─── Korean Holidays (2024-2030) ──────────────────────────────────────────────
@@ -447,9 +440,12 @@ function CalendarSiteDetailModal({ site, onClose, onEdit }) {
                 <span style={{ color: 'var(--text-2)' }}>{site.address}</span>
               </div>
             )}
-            {hasAS(site) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ color: AS_COLOR, fontWeight: 700 }}>AS 내용</span>
+            {hasASContent(site) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ color: site.asStatus === AS_DONE ? 'var(--green)' : AS_COLOR, fontWeight: 700 }}>
+                  {site.asStatus === AS_DONE ? 'AS 완료' : 'AS 내용'}
+                  {site.asDate && <span style={{ color: 'var(--text-2)', fontWeight: 600, marginLeft: 8 }}>{fmtDateTime(site.asDate, site.asTime)}</span>}
+                </span>
                 <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
               </div>
             )}
@@ -724,6 +720,16 @@ export default function CalendarPage() {
   }, [year, month, calFirst, calDays]);
 
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+  // 마지막 주가 전부 다음 달이면 그리지 않음 (5주 달은 5줄)
+  const visibleCells = cells.slice(0, Math.ceil((calFirst + calDays) / 7) * 7);
+  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
+  const goToday = () => {
+    const dir = year * 12 + month < now.getFullYear() * 12 + now.getMonth() ? 1 : -1;
+    setYear(now.getFullYear());
+    setMonth(now.getMonth());
+    setSlideDir(dir);
+    setSlideKey(k => k + 1);
+  };
 
   // 밝은 색상 — 다크모드에서도 잘 보임
   const monthStats = [
@@ -733,12 +739,6 @@ export default function CalendarPage() {
     { type: 'todo',      label: '할일', color: '#34D399', count: todos.filter(t => t.dueDate?.startsWith(monthPrefix) && t.completed !== 'true').length },
   ];
 
-  const navBtnStyle = {
-    fontSize: 22, fontWeight: 700, color: 'var(--text-2)',
-    padding: '4px 6px', background: 'transparent',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    letterSpacing: 0,
-  };
 
   return (
     <PullToRefresh onRefresh={refresh}>
@@ -747,41 +747,54 @@ export default function CalendarPage() {
         @keyframes calSlideRight { from { transform: translateX(-40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
       `}</style>
 
-      {/* Header: < [클릭 가능한 년/월] > + 필터 */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 12px 10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-          <button style={navBtnStyle} onClick={() => goCal(-1)}>&lt;</button>
-          <button
-            onClick={() => setShowPicker(true)}
-            style={{
-              fontSize: 20, fontWeight: 800, color: 'var(--text-1)',
-              padding: '4px 0', background: 'transparent',
-              letterSpacing: 0,
-            }}
-          >
-            {year}년{month + 1}월
+      {/* Header: 연/월 + 이동 버튼 */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '18px 16px 12px' }}>
+        <button onClick={() => setShowPicker(true)} style={{ background: 'transparent', padding: 0, textAlign: 'left' }} aria-label="연월 선택">
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)', letterSpacing: 0.2, marginBottom: 2 }}>{year}</div>
+          <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--text-1)', letterSpacing: -0.8, lineHeight: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
+            {month + 1}월
+            <span style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 4 }}>▾</span>
+          </div>
+        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {!isCurrentMonth && (
+            <button
+              onClick={goToday}
+              style={{ height: 36, padding: '0 14px', borderRadius: 18, fontSize: 13, fontWeight: 700, color: 'var(--primary)', background: 'var(--primary-light)' }}
+            >
+              오늘
+            </button>
+          )}
+          <button className="cal-icon-btn" onClick={() => goCal(-1)} aria-label="이전 달">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
-          <button style={navBtnStyle} onClick={() => goCal(1)}>&gt;</button>
+          <button className="cal-icon-btn" onClick={() => goCal(1)} aria-label="다음 달">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
         </div>
-        <div style={{ position: 'relative', flexShrink: 0 }}>
-          <select
-            value={typeFilter}
-            onChange={e => setTypeFilter(e.target.value)}
-            style={{
-              fontSize: 15, fontWeight: 700,
-              paddingLeft: 10, paddingRight: 28, paddingTop: 7, paddingBottom: 7,
-              borderRadius: 8,
-              background: (FILTER_COLORS[typeFilter] || FILTER_COLORS.all).bg,
-              color:  (FILTER_COLORS[typeFilter] || FILTER_COLORS.all).color,
-              border: `1.5px solid ${(FILTER_COLORS[typeFilter] || FILTER_COLORS.all).border}`,
-              cursor: 'pointer',
-              WebkitAppearance: 'none', appearance: 'none',
-            }}
-          >
-            {TYPE_KEYS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: (FILTER_COLORS[typeFilter] || FILTER_COLORS.all).color, fontSize: 9 }}>▼</div>
-        </div>
+      </div>
+
+      {/* 유형 필터 칩 */}
+      <div style={{ display: 'flex', gap: 6, padding: '0 16px 12px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+        {TYPE_KEYS.map(({ key, label }) => {
+          const active = typeFilter === key;
+          const cfg = PILL_CFG[key];
+          return (
+            <button
+              key={key}
+              className="cal-chip"
+              onClick={() => setTypeFilter(key)}
+              style={active ? {
+                background: cfg ? cfg.bg : 'var(--text-1)',
+                color: cfg ? cfg.color : 'var(--surface)',
+                borderColor: cfg ? cfg.color : 'var(--text-1)',
+              } : undefined}
+            >
+              {cfg && <span className="cal-chip-dot" style={{ background: cfg.color }} />}
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Calendar */}
@@ -818,117 +831,115 @@ export default function CalendarPage() {
           }
         }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 2 }}>
-          {WEEKDAYS.map((wd, i) => (
-            <div key={wd} style={{
-              textAlign: 'center', padding: '6px 0', fontSize: 12, fontWeight: 700,
-              color: i === 0 ? 'var(--red)' : i === 6 ? 'var(--primary)' : 'var(--text-3)',
-            }}>
-              {wd}
-            </div>
-          ))}
-        </div>
-        <div
-          ref={calRef}
-          key={slideKey}
-          style={{
-            display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)',
-            background: 'var(--surface)',
-            borderRadius: 'var(--radius-lg)',
-            boxShadow: 'var(--shadow-sm)',
-            overflow: 'hidden',
-            animation: slideDir === -1 ? 'calSlideRight 0.25s ease' : slideDir === 1 ? 'calSlideLeft 0.25s ease' : 'none',
-          }}
-        >
-          {cells.map((cell, i) => {
-            const dayOfWeek  = i % 7;
-            const holiday    = holidays[cell.dateStr];
-            const isHoliday  = !!holiday;
-            const isToday    = cell.dateStr === todayStr;
-            const isSelected = cell.dateStr === selectedDate && cell.thisMonth;
-            const events     = eventMap[cell.dateStr] || [];
-            const showEvents = cell.thisMonth ? events.slice(0, 2) : [];
-            const overflow   = cell.thisMonth ? Math.max(0, events.length - 2) : 0;
-
-            const dayNumColor = isToday
-              ? '#fff'
-              : (isHoliday || dayOfWeek === 0) ? 'var(--red)'
-              : dayOfWeek === 6 ? 'var(--primary)'
-              : 'var(--text-1)';
-
-            return (
-              <div
-                key={`${cell.dateStr}-${i}`}
-                onClick={() => { setSelectedDate(cell.dateStr); setShowDateModal(true); }}
-                style={{
-                  minHeight: 72, padding: '4px 3px',
-                  background: isSelected ? 'var(--primary-light)' : 'transparent',
-                  cursor: 'pointer',
-                  opacity: !cell.thisMonth ? 0.3 : 1,
-                  display: 'flex', flexDirection: 'column', gap: 2,
-                  overflow: 'hidden',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 1 }}>
-                  <span style={{
-                    width: 26, height: 26, borderRadius: '50%',
-                    background: isToday ? 'var(--primary)' : 'transparent',
-                    color: dayNumColor,
-                    fontSize: 15, fontWeight: isToday ? 700 : 500,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                  }}>
-                    {cell.day}
-                  </span>
-                </div>
-                {holiday && cell.thisMonth && (
-                  <div style={{ fontSize: 9, color: 'var(--red)', textAlign: 'center', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 2px' }}>
-                    {holiday}
-                  </div>
-                )}
-                {showEvents.map((ev, ei) => {
-                  const cfg   = PILL_CFG[ev.type] || PILL_CFG.todo;
-                  const label = ev.siteName || ev.content || '';
-                  return (
-                    <div key={ei} style={{
-                      background: cfg.bg, color: cfg.color,
-                      fontSize: 10, fontWeight: 700,
-                      borderRadius: 3, padding: '1px 4px',
-                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      lineHeight: 1.5,
-                    }}>
-                      {label}
-                    </div>
-                  );
-                })}
-                {overflow > 0 && (
-                  <div style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, paddingLeft: 3, lineHeight: 1.4 }}>
-                    +{overflow}
-                  </div>
-                )}
+        <div style={{ background: 'var(--surface)', borderRadius: 20, boxShadow: 'var(--shadow-sm)', overflow: 'hidden', padding: '6px 4px 4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
+            {WEEKDAYS.map((wd, i) => (
+              <div key={wd} style={{
+                textAlign: 'center', padding: '6px 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: 0.5,
+                color: i === 0 ? 'var(--red)' : i === 6 ? 'var(--primary)' : 'var(--text-3)',
+              }}>
+                {wd}
               </div>
-            );
-          })}
+            ))}
+          </div>
+          <div
+            ref={calRef}
+            key={slideKey}
+            style={{
+              display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)',
+              animation: slideDir === -1 ? 'calSlideRight 0.25s ease' : slideDir === 1 ? 'calSlideLeft 0.25s ease' : 'none',
+            }}
+          >
+            {visibleCells.map((cell, i) => {
+              const dayOfWeek  = i % 7;
+              const holiday    = holidays[cell.dateStr];
+              const isHoliday  = !!holiday;
+              const isToday    = cell.dateStr === todayStr;
+              const isSelected = cell.dateStr === selectedDate && cell.thisMonth && !isToday;
+              const events     = eventMap[cell.dateStr] || [];
+              const showEvents = cell.thisMonth ? events.slice(0, 2) : [];
+              const overflow   = cell.thisMonth ? Math.max(0, events.length - 2) : 0;
+
+              const dayNumColor = isToday
+                ? '#fff'
+                : (isHoliday || dayOfWeek === 0) ? 'var(--red)'
+                : dayOfWeek === 6 ? 'var(--primary)'
+                : 'var(--text-1)';
+
+              return (
+                <div
+                  key={`${cell.dateStr}-${i}`}
+                  className="cal-cell"
+                  onClick={() => { setSelectedDate(cell.dateStr); setShowDateModal(true); }}
+                  style={{
+                    minHeight: 78, padding: '5px 2px 4px',
+                    borderTop: '1px solid var(--cal-line)',
+                    cursor: 'pointer',
+                    opacity: !cell.thisMonth ? 0.28 : 1,
+                    display: 'flex', flexDirection: 'column', gap: 2,
+                    overflow: 'hidden', minWidth: 0,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 2 }}>
+                    <span style={{
+                      width: 26, height: 26, borderRadius: '50%',
+                      background: isToday ? 'var(--primary)' : 'transparent',
+                      boxShadow: isSelected ? 'inset 0 0 0 1.5px var(--primary)' : isToday ? '0 2px 6px rgba(49,130,246,0.35)' : 'none',
+                      color: dayNumColor,
+                      fontSize: 14, fontWeight: isToday || isSelected ? 800 : 600,
+                      fontVariantNumeric: 'tabular-nums',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }}>
+                      {cell.day}
+                    </span>
+                  </div>
+                  {holiday && cell.thisMonth && (
+                    <div style={{ fontSize: 9, fontWeight: 600, color: 'var(--red)', textAlign: 'center', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 2px' }}>
+                      {holiday}
+                    </div>
+                  )}
+                  {showEvents.map((ev, ei) => {
+                    const cfg   = PILL_CFG[ev.type] || PILL_CFG.todo;
+                    const label = ev.siteName || ev.content || '';
+                    return (
+                      <div key={ei} className="cal-pill" style={{ background: cfg.bg, color: cfg.color }}>
+                        {label}
+                      </div>
+                    );
+                  })}
+                  {overflow > 0 && (
+                    <div style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 700, textAlign: 'center', lineHeight: 1.4 }}>
+                      +{overflow}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* 이번달 현황 — 달력 아래 */}
-      <div style={{ padding: '14px 16px 0' }}>
-        <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-1)', marginBottom: 10 }}>
-          일정 현황
+      <div style={{ padding: '20px 16px 0' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 10 }}>
+          <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-1)', letterSpacing: -0.3 }}>{month + 1}월 일정</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-3)' }}>총 {monthStats.reduce((n, s) => n + s.count, 0)}건</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
-          {monthStats.map(({ type, label, color, count }) => (
-            <div
-              key={type}
-              style={{ background: 'var(--surface)', borderRadius: 'var(--radius)', padding: '12px 6px', boxShadow: 'var(--shadow-sm)', textAlign: 'center', cursor: 'pointer' }}
-              onClick={() => setMonthFilter({ type, label })}
-            >
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4, color }}>{label}</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1 }}>
-                {count}<span style={{ fontSize: 12, color: 'var(--text-2)', marginLeft: 2 }}>건</span>
-              </div>
-            </div>
-          ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+          {monthStats.map(({ type, label, count }) => {
+            const cfg = PILL_CFG[type];
+            return (
+              <button key={type} className="cal-stat" onClick={() => setMonthFilter({ type, label })}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--text-2)', marginBottom: 8 }}>
+                  <span className="cal-chip-dot" style={{ background: cfg.color }} />
+                  {label}
+                </div>
+                <div style={{ fontSize: 24, fontWeight: 800, color: count ? 'var(--text-1)' : 'var(--text-4)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                  {count}<span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-3)', marginLeft: 2 }}>건</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
