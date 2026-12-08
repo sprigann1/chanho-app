@@ -1160,3 +1160,13 @@ select.form-input {
   border: 1px solid transparent; transition: transform 0.12s ease;
 }
 .cal-stat:active { transform: scale(0.97); }
+
+/* ─── AS 표시 ─────────────────────────────────────────────────────────────── */
+:root {
+  --as-bg: #FFFAFA; --as-border: #FBD5D5;
+  --as-date: #2563EB; --as-time: #7C3AED;
+}
+[data-theme="dark"] {
+  --as-bg: rgba(239, 68, 68, 0.06); --as-border: rgba(239, 68, 68, 0.28);
+  --as-date: #8DB4FF; --as-time: #C4B5FD;
+}

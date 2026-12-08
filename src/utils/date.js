@@ -47,3 +47,15 @@ export function fmtShort(dateStr) {
   if (parts.length < 3) return '-';
   return `${parts[0].slice(2)}.${parts[1]}.${parts[2]}`;
 }
+
+// "오전 11시30분" / "오후 2시" (시간만)
+export function fmtTime(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return '';
+  const [hs, ms] = timeStr.split(':');
+  const h = parseInt(hs, 10);
+  const min = parseInt(ms, 10) || 0;
+  if (isNaN(h)) return '';
+  const period = h < 12 ? '오전' : '오후';
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return min > 0 ? `${period} ${h12}시${min}분` : `${period} ${h12}시`;
+}

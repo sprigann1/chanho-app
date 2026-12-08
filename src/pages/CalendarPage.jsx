@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import SwipeableModal from '../components/SwipeableModal';
 import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
-import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
+import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 import { StatusBadge, ImageViewer, SiteModal } from './Sites';
 
@@ -441,10 +441,11 @@ function CalendarSiteDetailModal({ site, onClose, onEdit }) {
               </div>
             )}
             {hasASContent(site) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--as-bg)', border: `1px solid ${site.asStatus === AS_DONE ? 'var(--border)' : 'var(--as-border)'}`, borderRadius: 8, padding: '10px 12px' }}>
                 <span style={{ color: site.asStatus === AS_DONE ? 'var(--green)' : AS_COLOR, fontWeight: 700 }}>
                   {site.asStatus === AS_DONE ? 'AS 완료' : 'AS 내용'}
-                  {site.asDate && <span style={{ color: 'var(--text-2)', fontWeight: 600, marginLeft: 8 }}>{fmtDateTime(site.asDate, site.asTime)}</span>}
+                  {site.asDate && <span style={{ color: 'var(--as-date)', fontWeight: 600, marginLeft: 8 }}>{fmtDate(site.asDate)}</span>}
+                  {site.asDate && site.asTime && <span style={{ color: 'var(--as-time)', fontWeight: 600, marginLeft: 6 }}>{fmtTime(site.asTime)}</span>}
                 </span>
                 <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
               </div>

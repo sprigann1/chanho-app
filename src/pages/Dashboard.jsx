@@ -6,7 +6,7 @@ import SwipeableItem from '../components/SwipeableItem';
 import SwipeableModal from '../components/SwipeableModal';
 import ThemeToggle from '../components/ThemeToggle';
 import PullToRefresh from '../components/PullToRefresh';
-import { fmtDate, fmtDateTime, toLocalDateStr } from '../utils/date';
+import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, statusOptionsFor } from './Sites';
 import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, TEAM_STYLE, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
@@ -94,7 +94,17 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
                 <div style={{ fontSize: 14, color: STATUS_COMPANY_COLOR[curStatus] || 'var(--primary)', fontWeight: 600, marginBottom: 6 }}>{site.companyName}</div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ fontSize: 13, display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1 }}>
-                    {status === 'AS' && <span style={{ color: AS_COLOR, fontWeight: 600 }}>{site.asDate ? `AS ${fmtDateTime(site.asDate, site.asTime)}` : 'AS 날짜 미정'}</span>}
+                    {status === 'AS' && (
+                      <span style={{ fontWeight: 600 }}>
+                        <span style={{ color: AS_COLOR }}>AS </span>
+                        {site.asDate ? (
+                          <>
+                            <span style={{ color: 'var(--as-date)' }}>{fmtDate(site.asDate)}</span>
+                            {site.asTime && <span style={{ color: 'var(--as-time)', marginLeft: 4 }}>{fmtTime(site.asTime)}</span>}
+                          </>
+                        ) : <span style={{ color: 'var(--text-3)' }}>날짜 미정</span>}
+                      </span>
+                    )}
                     {site.measureDate && <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>}
                     {site.constructDate && <span style={{ color: '#FB923C' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
                   </div>
@@ -240,10 +250,11 @@ function DashboardSiteDetailModal({ site, onClose, onEdit, onUpdateSite }) {
               </div>
             )}
             {hasASContent(site) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--red-light)', borderRadius: 8, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, background: site.asStatus === AS_DONE ? 'var(--bg)' : 'var(--as-bg)', border: `1px solid ${site.asStatus === AS_DONE ? 'var(--border)' : 'var(--as-border)'}`, borderRadius: 8, padding: '10px 12px' }}>
                 <span style={{ color: site.asStatus === AS_DONE ? 'var(--green)' : AS_COLOR, fontWeight: 700 }}>
                   {site.asStatus === AS_DONE ? 'AS 완료' : 'AS 내용'}
-                  {site.asDate && <span style={{ color: 'var(--text-2)', fontWeight: 600, marginLeft: 8 }}>{fmtDateTime(site.asDate, site.asTime)}</span>}
+                  {site.asDate && <span style={{ color: 'var(--as-date)', fontWeight: 600, marginLeft: 8 }}>{fmtDate(site.asDate)}</span>}
+                  {site.asDate && site.asTime && <span style={{ color: 'var(--as-time)', fontWeight: 600, marginLeft: 6 }}>{fmtTime(site.asTime)}</span>}
                 </span>
                 <span style={{ color: 'var(--text-1)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{site.asContent}</span>
               </div>
@@ -792,8 +803,13 @@ export default function Dashboard() {
                   {site.siteName}
                 </div>
                 {(site.measureDate || site.constructDate) && (
-                  <div style={{ fontSize: 13, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {site.measureDate && <span style={{ color: '#34D399', whiteSpace: 'nowrap', fontWeight: 600 }}>{`실측 ${fmtDateTime(site.measureDate, site.measureTime)}`}</span>}
+                  <div style={{ fontSize: 13, display: 'flex', columnGap: 10, rowGap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                    {site.measureDate && (
+                      <div style={{ display: 'flex', flexDirection: 'column', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>
+                        {site.measureTime && <span style={{ color: '#34D399', fontWeight: 600, marginTop: 1 }}>{fmtTime(site.measureTime)}</span>}
+                      </div>
+                    )}
                     {site.constructDate && <span style={{ color: '#FB923C', whiteSpace: 'nowrap' }}>{`시공 ${fmtDate(site.constructDate)}`}</span>}
                   </div>
                 )}
@@ -806,11 +822,16 @@ export default function Dashboard() {
               )}
             </div>
             {hasAS(site) && (
-              <div style={{ marginTop: 6, background: 'var(--red-light)', borderRadius: 8, padding: '6px 6px 8px 10px' }}>
+              <div style={{ marginTop: 6, background: 'var(--as-bg)', border: '1px solid var(--as-border)', borderRadius: 8, padding: '6px 6px 8px 10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ color: AS_COLOR, fontWeight: 800, fontSize: 14 }}>AS</span>
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: site.asDate ? AS_COLOR : 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {site.asDate ? fmtDateTime(site.asDate, site.asTime) : '날짜 미정'}
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {site.asDate ? (
+                      <>
+                        <span style={{ color: 'var(--as-date)' }}>{fmtDate(site.asDate)}</span>
+                        {site.asTime && <span style={{ color: 'var(--as-time)', marginLeft: 6 }}>{fmtTime(site.asTime)}</span>}
+                      </>
+                    ) : <span style={{ color: 'var(--text-3)' }}>날짜 미정</span>}
                   </span>
                   <button
                     onClick={e => {
