@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { DataProvider, useData } from './context/DataContext';
 import Navigation from './components/Navigation';
 import UpdateBanner from './components/UpdateBanner';
+import SplashScreen from './components/SplashScreen';
 import Dashboard from './pages/Dashboard';
 import Sites from './pages/Sites';
 import Todos from './pages/Todos';
@@ -21,6 +22,8 @@ const TABS = [
 function AppContent() {
   const { toast } = useData();
   const location  = useLocation();
+  // 앱을 처음 열 때만 시작 로고를 보여줌
+  const [splashMounted, setSplashMounted] = useState(true);
 
   const [activeTab, setActiveTab] = useState(() => {
     const idx = TABS.findIndex(t => t.path === location.pathname);
@@ -57,6 +60,7 @@ function AppContent() {
         </div>
         <Navigation />
         <UpdateBanner />
+        {splashMounted && <SplashScreen onRemove={() => setSplashMounted(false)} />}
         {toast && <div className="toast">{toast}</div>}
       </div>
     </>

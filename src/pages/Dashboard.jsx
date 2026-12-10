@@ -786,7 +786,7 @@ export default function Dashboard() {
                   {site.siteName}
                 </div>
                 {(site.measureDate || site.constructDate) && (
-                  <div style={{ fontSize: 13, display: 'flex', columnGap: 10, rowGap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  <div style={{ fontSize: 15, fontWeight: 500, display: 'flex', columnGap: 12, rowGap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                     {site.measureDate && (
                       <div style={{ display: 'flex', flexDirection: 'column', whiteSpace: 'nowrap' }}>
                         <span style={{ color: '#34D399' }}>{`실측 ${fmtDate(site.measureDate)}`}</span>
@@ -843,22 +843,6 @@ export default function Dashboard() {
               />
             </div>
           </div>
-          {draggable && (
-            <div
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                activateDrag(site.id, e.touches[0].clientY);
-              }}
-              onClick={e => e.stopPropagation()}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 0 8px 6px', cursor: 'grab', flexShrink: 0, touchAction: 'none', alignSelf: 'center' }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
-                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
-                <div style={{ width: 18, height: 2, background: 'var(--text-4)', borderRadius: 1 }} />
-              </div>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -905,7 +889,7 @@ export default function Dashboard() {
         </div>
       </div>
       <div className="section">
-        <div className="section-title">진행현장</div>
+        <div className="section-title">진행 현장</div>
         <div className="card">
           {[...Array(3)].map((_, i) => (
             <div key={i} style={{ padding: '12px 16px', borderBottom: i < 2 ? '1px solid var(--border)' : 'none' }}>
@@ -1082,7 +1066,7 @@ export default function Dashboard() {
             <div className="section">
               <div className="section-title">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  진행현장
+                  진행 현장
                   <button
                     onClick={handleSortBySchedule}
                     aria-label="실측일·시공일 기준 정렬"

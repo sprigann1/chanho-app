@@ -504,7 +504,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
   formRef.current = form;
   const [autoRead, setAutoRead] = useState(false);
 
-  // 견적서에서 수수료 기준금액 읽기 (부가세 제외 − 양중비 − 철거)
+  // 견적서에서 커미션 기준금액 읽기 (부가세 제외 − 양중비 − 철거)
   const readCommissionBase = async () => {
     const urls = formRef.current.quoteImageUrls;
     if (!urls?.length) return;
@@ -808,7 +808,7 @@ function CompanyModal({ company, onClose, onSave }) {
             <input className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="업체명 입력" />
           </div>
           <div className="form-group">
-            <label className="form-label">업체구분 <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 영업수수료 회사 3% / 본인 4%</span></label>
+            <label className="form-label">업체구분 <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 커미션 회사 3% / 본인 4%</span></label>
             <ChipGroup
               options={OWNER_OPTIONS}
               columns={2}
@@ -865,20 +865,21 @@ function DeleteConfirmModal({ text, onClose, onConfirm }) {
 export function SiteAttachments({ site, onOpen }) {
   const images = getSiteImages(site);
   return (
-    <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>첨부 파일</div>
+    <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)', marginBottom: 10 }}>첨부 파일</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
       {[['measure', '실측지'], ['quote', '견적서']].map(([kind, label]) => {
         const list = images.filter(img => img.kind === kind);
         return (
-          <div key={kind} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div key={kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>
               {label}{list.length > 1 && <span style={{ color: 'var(--text-3)', fontWeight: 500 }}> ({list.length})</span>}
             </div>
             {list.length > 0 ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? 'repeat(2, 1fr)' : '1fr', gap: 6 }}>
                 {list.map(img => (
                   <div key={img.url} style={{ position: 'relative', cursor: 'pointer', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)' }} onClick={() => onOpen(img.url)}>
-                    <img src={img.url} alt={img.label} style={{ width: '100%', height: 110, objectFit: 'contain', display: 'block' }} />
+                    <img src={img.url} alt={img.label} style={{ width: '100%', height: list.length > 1 ? 90 : 140, objectFit: 'contain', display: 'block' }} />
                   </div>
                 ))}
               </div>
@@ -890,6 +891,7 @@ export function SiteAttachments({ site, onOpen }) {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

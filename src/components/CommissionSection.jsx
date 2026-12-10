@@ -85,11 +85,11 @@ function SalarySettingsModal({ salary, onClose, onSave }) {
           ))}
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">회사 현장 수수료율 (%)</label>
+              <label className="form-label">회사 현장 커미션율 (%)</label>
               <input className="form-input" type="number" step="0.1" value={form.companyRate} onChange={e => set('companyRate', e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">본인 현장 수수료율 (%)</label>
+              <label className="form-label">본인 현장 커미션율 (%)</label>
               <input className="form-input" type="number" step="0.1" value={form.ownRate} onChange={e => set('ownRate', e.target.value)} />
             </div>
           </div>
@@ -175,7 +175,7 @@ export default function CommissionSection() {
     return [...m.values()];
   }, [list, companyByName]);
 
-  // 회사/본인별 합계: 견적 합계(수금액, 양중비·철거 포함) / 기준금액(제외 후) / 수수료
+  // 회사/본인별 합계: 견적 합계(수금액, 양중비·철거 포함) / 기준금액(제외 후) / 커미션
   const totals = useMemo(() => {
     const t = {
       회사: { gross: 0, base: 0, fee: 0, n: 0 },
@@ -245,7 +245,7 @@ export default function CommissionSection() {
 
   const insuranceMissing = !(Number(salary.insurance) > 0);
   const warnings = [
-    totals.missingBase > 0 && `기준금액 없는 현장 ${totals.missingBase}건 · 수수료 0원으로 계산`,
+    totals.missingBase > 0 && `기준금액 없는 현장 ${totals.missingBase}건 · 커미션 0원으로 계산`,
     totals.missingOwner > 0 && `업체구분 미지정 ${totals.missingOwner}곳 · 회사 ${salary.companyRate}%로 계산`,
     insuranceMissing && '설정(⚙)에서 4대보험 공제액을 입력하세요',
   ].filter(Boolean);
@@ -260,7 +260,7 @@ export default function CommissionSection() {
       <div style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', padding: '16px 16px 6px' }}>
         {/* 헤더 */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-1)' }}>영업수수료</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-1)' }}>커미션</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <button className="cal-icon-btn" style={{ width: 32, height: 32 }} onClick={() => goPay(-1)} aria-label="이전 달 월급"><Chevron dir={-1} /></button>
             <div style={{ ...NUM, textAlign: 'center', minWidth: 58 }}>
@@ -284,7 +284,7 @@ export default function CommissionSection() {
         {/* 요약 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
           {[
-            { label: '총 영업수수료', value: totals.commission, dot: 'var(--primary)' },
+            { label: '총 커미션', value: totals.commission, dot: 'var(--primary)' },
             { label: '이번 달 총 수령', value: pb.total, dot: 'var(--green)' },
           ].map(t => (
             <div key={t.label} style={{ background: 'var(--bg)', borderRadius: 12, padding: '12px 14px', minWidth: 0 }}>
@@ -307,8 +307,8 @@ export default function CommissionSection() {
 
         {open && (
           <>
-            {/* 수수료 계산 — 회사 / 본인 */}
-            <SubTitle>수수료 계산</SubTitle>
+            {/* 커미션 계산 — 회사 / 본인 */}
+            <SubTitle>커미션 계산</SubTitle>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 16, borderBottom: '1px solid var(--border)' }}>
               <div />
               {OWNER_OPTIONS.map(o => (
@@ -320,7 +320,7 @@ export default function CommissionSection() {
               {OWNER_OPTIONS.map(o => <div key={o} style={cell}>{won(totals[o].gross)}</div>)}
               <div style={{ ...rowLabel, borderTop: '1px solid var(--border)' }}>기준금액<div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>양중비·철거 제외</div></div>
               {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)' }}>{won(totals[o].base)}</div>)}
-              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)', color: 'var(--text-1)', fontWeight: 700 }}>수수료</div>
+              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)', color: 'var(--text-1)', fontWeight: 700 }}>커미션</div>
               {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)', color: 'var(--primary)' }}>{won(totals[o].fee)}</div>)}
             </div>
 
@@ -328,7 +328,7 @@ export default function CommissionSection() {
             <SubTitle>월급 내역</SubTitle>
             <Row label="통장 입금" value={won(pb.deposit)} />
             <Row
-              label="따로 받을 수수료"
+              label="따로 받을 커미션"
               value={won(pb.extraCommission)}
               color={pb.extraCommission < 0 ? 'var(--red)' : undefined}
             />
@@ -370,7 +370,7 @@ export default function CommissionSection() {
                   }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
-                      <div style={{ ...NUM, fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{g.sites.length}건 · 수수료 {won(groupFee)}</div>
+                      <div style={{ ...NUM, fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{g.sites.length}건 · 커미션 {won(groupFee)}</div>
                     </div>
                     {g.company ? (
                       <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>

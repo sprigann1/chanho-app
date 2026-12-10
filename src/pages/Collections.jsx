@@ -128,7 +128,7 @@ export default function Collections() {
         })}
       </div>
 
-      {/* 영업수수료 */}
+      {/* 커미션 */}
       <CommissionSection />
 
       {/* 목록 헤더 */}
@@ -204,8 +204,8 @@ export default function Collections() {
                             <button
                               type="button"
                               onClick={() => markPaid(s)}
-                              className="collect-card"
-                              style={{ marginTop: 6, height: 32, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 700, background: TONE_PAID.light, color: TONE_PAID.color, border: `1.5px solid ${TONE_PAID.color}` }}
+                              className="collect-card hit-expand"
+                              style={{ marginTop: 4, height: 24, padding: '0 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, background: TONE_PAID.light, color: TONE_PAID.color, border: `1px solid ${TONE_PAID.color}` }}
                             >
                               수금완료
                             </button>

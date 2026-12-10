@@ -1191,3 +1191,6 @@ select.form-input {
   transition-property: background-color; transition-duration: 120ms;
 }
 .dd-item:active { background: var(--bg); }
+/* 작은 버튼도 손가락으로 누르기 쉽게 터치 영역 확장 */
+.hit-expand { position: relative; }
+.hit-expand::after { content: ''; position: absolute; inset: -8px -6px; }

@@ -5,7 +5,7 @@ import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
-import { StatusBadge, ImageViewer, SiteModal } from './Sites';
+import { StatusBadge, ImageViewer, SiteModal, SiteAttachments } from './Sites';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const TYPE_KEYS = [
@@ -457,26 +457,7 @@ function CalendarSiteDetailModal({ site, onClose, onEdit }) {
               </div>
             )}
           </div>
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>첨부 파일</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(['measureImageUrl', 'quoteImageUrl']).map((field) => {
-                const url   = site[field];
-                const label = field === 'measureImageUrl' ? '실측지' : '견적서';
-                return url ? (
-                  <div key={field} style={{ flex: 1, position: 'relative', cursor: 'pointer', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)' }} onClick={() => openViewer(url)}>
-                    <img src={url} alt={label} style={{ width: '100%', height: 110, objectFit: 'contain', display: 'block' }} />
-                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 11, fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>{label}</div>
-                  </div>
-                ) : (
-                  <div key={field} style={{ flex: 1, height: 110, borderRadius: 8, border: '1.5px dashed var(--border)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-4)' }}>{label}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-4)' }}>이미지 없음</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <SiteAttachments site={site} onOpen={openViewer} />
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>닫기</button>
@@ -749,12 +730,12 @@ export default function CalendarPage() {
       `}</style>
 
       {/* Header: 연/월 + 이동 버튼 */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '18px 16px 12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 16px 12px' }}>
         <button onClick={() => setShowPicker(true)} style={{ background: 'transparent', padding: 0, textAlign: 'left' }} aria-label="연월 선택">
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)', letterSpacing: 0.2, marginBottom: 2 }}>{year}</div>
-          <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--text-1)', letterSpacing: -0.8, lineHeight: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
-            {month + 1}월
-            <span style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 4 }}>▾</span>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-3)', letterSpacing: -0.4 }}>{year}년</span>
+            <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-1)', letterSpacing: -0.6 }}>{month + 1}월</span>
+            <span style={{ fontSize: 12, color: 'var(--text-3)', alignSelf: 'center' }}>▾</span>
           </div>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
