@@ -8,6 +8,7 @@ import SwipeableItem from '../components/SwipeableItem';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE, OWNER_OPTIONS, OWNER_STYLE } from '../utils/siteFields';
 import { readQuoteAmount } from '../utils/readQuote';
+import Dropdown from '../components/Dropdown';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료', 'AS완료'];
@@ -331,14 +332,14 @@ export function ImageViewer({ images, startIndex, onClose }) {
 }
 
 // ─── Multi image upload field ─────────────────────────────────────────────────
-function MultiImageField({ label, urls, onAdd, onRemove, onView, isUploading }) {
+function MultiImageField({ label, urls, onAdd, onRemove, onView, isUploading, columns = 4 }) {
   return (
-    <div className="form-group">
+    <div className="form-group" style={{ minWidth: 0 }}>
       <label className="form-label">
         {label}
         {urls.length > 0 && <span style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 4 }}>({urls.length})</span>}
       </label>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 6 }}>
         {urls.map((url, i) => (
           <div key={`${url}-${i}`} style={{ position: 'relative', aspectRatio: '3 / 4', borderRadius: 8, overflow: 'hidden', background: 'var(--bg)', border: '1.5px solid var(--border)' }}>
             <img
@@ -641,34 +642,47 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               )}
             </div>
             <div className="form-group">
-              <label className="form-label">현장상태</label>
-              <ChipGroup
-                options={statusOptions}
-                value={form.status}
-                onChange={v => {
-                  const next = v || form.status;
-                  setForm(p => ({ ...p, status: next, ...(next === AS_DONE && p.asContent?.trim() ? { asStatus: AS_DONE } : {}) }));
-                }}
-                styleFor={s => STATUS_STYLE[s] || { bg: 'var(--primary-light)', color: 'var(--primary)' }}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">사춤현황</label>
-              <ChipGroup
-                options={SACHUM_OPTIONS}
-                value={form.sachumStatus}
-                onChange={v => set('sachumStatus', v)}
-                styleFor={s => SACHUM_STYLE[s]}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">시공팀</label>
-              <ChipGroup
-                options={TEAM_OPTIONS}
-                value={form.constructTeam}
-                onChange={v => set('constructTeam', v)}
-                styleFor={teamStyle}
-              />
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                {[
+                  { label: '현장상태', el: (
+                    <Dropdown
+                      ariaLabel="현장상태"
+                      value={form.status}
+                      options={statusOptions.map(v => ({ value: v, label: v }))}
+                      onChange={v => setForm(p => ({ ...p, status: v, ...(v === AS_DONE && p.asContent?.trim() ? { asStatus: AS_DONE } : {}) }))}
+                      styleFor={v => STATUS_STYLE[v] || null}
+                      height={40} fontSize={14}
+                    />
+                  ) },
+                  { label: '사춤현황', el: (
+                    <Dropdown
+                      ariaLabel="사춤현황"
+                      value={form.sachumStatus}
+                      options={SACHUM_OPTIONS.map(v => ({ value: v, label: v }))}
+                      onChange={v => set('sachumStatus', v)}
+                      styleFor={v => SACHUM_STYLE[v] || null}
+                      placeholder="선택" clearLabel="선택 안 함"
+                      height={40} fontSize={14}
+                    />
+                  ) },
+                  { label: '시공팀', el: (
+                    <Dropdown
+                      ariaLabel="시공팀"
+                      value={form.constructTeam}
+                      options={TEAM_OPTIONS.map(v => ({ value: v, label: v }))}
+                      onChange={v => set('constructTeam', v)}
+                      styleFor={v => (v ? teamStyle(v) : null)}
+                      placeholder="선택" clearLabel="선택 안 함"
+                      height={40} fontSize={14}
+                    />
+                  ) },
+                ].map(f => (
+                  <div key={f.label} style={{ minWidth: 0 }}>
+                    <label className="form-label">{f.label}</label>
+                    {f.el}
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="form-group">
               <label className="form-label">실측일</label>
@@ -679,34 +693,11 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               <ScheduleField date={form.constructDate} time={form.constructTime} onDateChange={v => set('constructDate', v)} onTimeChange={v => set('constructTime', v)} />
             </div>
             <div className="form-group">
-              <label className="form-label">수금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 견적서를 올리면 자동 입력</span></label>
+              <label className="form-label">수금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 견적서 업로드 시 입력</span></label>
               <input className="form-input" type="number" inputMode="numeric" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder={reading ? '견적서 읽는 중...' : '0'} />
             </div>
-            {/* 메모는 AS 내용으로 대체됨 — 기존 메모가 있는 현장만 계속 수정할 수 있게 표시 */}
-            {site?.memo && (
-              <div className="form-group">
-                <label className="form-label">메모 (기존)</label>
-                <textarea className="form-input" value={form.memo || ''} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
-              </div>
-            )}
-            <MultiImageField
-              label="실측지"
-              urls={form.measureImageUrls}
-              onAdd={e => handleFiles(e, 'measure')}
-              onRemove={i => removeImage('measure', i)}
-              onView={openViewer}
-              isUploading={uploading > 0}
-            />
-            <MultiImageField
-              label="견적서"
-              urls={form.quoteImageUrls}
-              onAdd={e => handleFiles(e, 'quote')}
-              onRemove={i => removeImage('quote', i)}
-              onView={openViewer}
-              isUploading={uploading > 0}
-            />
             <div className="form-group">
-              <label className="form-label">수수료 기준금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 부가세·양중비·철거 제외</span></label>
+              <label className="form-label">기준금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 부가세·양중비·철거 제외</span></label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   className="form-input"
@@ -729,6 +720,33 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               {readInfo && (
                 <div style={{ fontSize: 12, marginTop: 6, color: readInfo.ok ? 'var(--text-2)' : 'var(--red)' }}>{readInfo.text}</div>
               )}
+            </div>
+            {/* 메모는 AS 내용으로 대체됨 — 기존 메모가 있는 현장만 계속 수정할 수 있게 표시 */}
+            {site?.memo && (
+              <div className="form-group">
+                <label className="form-label">메모 (기존)</label>
+                <textarea className="form-input" value={form.memo || ''} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={2} style={{ resize: 'none' }} />
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              <MultiImageField
+                label="실측지"
+                urls={form.measureImageUrls}
+                onAdd={e => handleFiles(e, 'measure')}
+                onRemove={i => removeImage('measure', i)}
+                onView={openViewer}
+                isUploading={uploading > 0}
+                columns={2}
+              />
+              <MultiImageField
+                label="견적서"
+                urls={form.quoteImageUrls}
+                onAdd={e => handleFiles(e, 'quote')}
+                onRemove={i => removeImage('quote', i)}
+                onView={openViewer}
+                isUploading={uploading > 0}
+                columns={2}
+              />
             </div>
             {uploadError && (
               <div style={{ fontSize: 13, color: 'var(--red)', marginTop: -8 }}>{uploadError}</div>
@@ -990,14 +1008,16 @@ function SiteRow({ site, onTap, onStatusChange, showBorder }) {
         </div>
       </div>
       {onStatusChange ? (
-        <select
-          value={site.status || STATUS_OPTIONS[0]}
-          onClick={e => e.stopPropagation()}
-          onChange={e => { e.stopPropagation(); onStatusChange(e.target.value); }}
-          style={{ fontSize: 12, fontWeight: 700, padding: '0 6px', height: 30, borderRadius: 5, background: sStyle.bg, color: sStyle.color, border: `1px solid ${sStyle.color}`, cursor: 'pointer', flexShrink: 0, width: 80 }}
-        >
-          {statusOptionsFor(site.status).map(st => <option key={st} value={st}>{st}</option>)}
-        </select>
+        <div style={{ width: 92, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+          <Dropdown
+            ariaLabel="현장상태"
+            value={site.status || STATUS_OPTIONS[0]}
+            options={statusOptionsFor(site.status).map(v => ({ value: v, label: v }))}
+            onChange={v => onStatusChange(v)}
+            styleFor={v => STATUS_STYLE[v] || null}
+            height={30} fontSize={12}
+          />
+        </div>
       ) : (
         <StatusBadge status={site.status} />
       )}
@@ -1197,7 +1217,7 @@ export default function Sites() {
                         <SiteRow
                           site={site}
                           onTap={() => setModal({ type: 'viewSite', site })}
-                          onStatusChange={st => updateSite({ ...site, status: st })}
+                          onStatusChange={st => updateSite({ id: site.id, status: st })}
                           showBorder={idx < activeSites.length - 1 || doneSites.length > 0}
                         />
                       </SwipeableItem>
@@ -1219,7 +1239,7 @@ export default function Sites() {
                           <SiteRow
                             site={site}
                             onTap={() => setModal({ type: 'viewSite', site })}
-                            onStatusChange={st => updateSite({ ...site, status: st })}
+                            onStatusChange={st => updateSite({ id: site.id, status: st })}
                             showBorder={idx < doneSites.length - 1}
                           />
                         </SwipeableItem>

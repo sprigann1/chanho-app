@@ -29,13 +29,14 @@ export default function SplashScreen({ onRemove }) {
       onTransitionEnd={handleTransitionEnd}
     >
       <img
-        src="/icon-512x512.png"
+        src="/splash-logo.png"
         alt="보운창호"
         style={{
-          width: 180,
-          height: 180,
+          width: 148,
+          height: 148,
           objectFit: 'contain',
           display: 'block',
+          filter: 'drop-shadow(0 12px 24px rgba(30, 58, 138, 0.22))',
           transform: 'none',
           transition: 'none',
         }}

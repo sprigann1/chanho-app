@@ -7,7 +7,8 @@ import SwipeableModal from '../components/SwipeableModal';
 import ThemeToggle from '../components/ThemeToggle';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
-import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, statusOptionsFor } from './Sites';
+import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, STATUS_STYLE, statusOptionsFor } from './Sites';
+import Dropdown from '../components/Dropdown';
 import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 const QUICK_STATUSES = STATUS_OPTIONS;
@@ -67,7 +68,7 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
   const getStatus = (site) => statusOverrides[site.id] ?? site.status;
   const handleChange = (site, newStatus) => {
     setStatusOverrides(prev => ({ ...prev, [site.id]: newStatus }));
-    onUpdateSite({ ...site, status: newStatus });
+    onUpdateSite({ id: site.id, status: newStatus });
   };
 
   return (
@@ -121,14 +122,16 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
                       AS완료
                     </button>
                   ) : (
-                  <select
-                    value={curStatus}
-                    onClick={e => e.stopPropagation()}
-                    onChange={e => { e.stopPropagation(); handleChange(site, e.target.value); }}
-                    style={{ fontSize: 12, fontWeight: 700, padding: '0 4px', height: 30, width: 80, borderRadius: 6, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}`, cursor: 'pointer', flexShrink: 0, marginTop: -5 }}
-                  >
-                    {statusOptionsFor(curStatus).map(st => <option key={st} value={st}>{st}</option>)}
-                  </select>
+                  <div style={{ width: 92, flexShrink: 0, marginTop: -5 }} onClick={e => e.stopPropagation()}>
+                    <Dropdown
+                      ariaLabel="현장상태"
+                      value={curStatus}
+                      options={statusOptionsFor(curStatus).map(v => ({ value: v, label: v }))}
+                      onChange={v => handleChange(site, v)}
+                      styleFor={v => QUICK_STATUS_COLORS[v] || STATUS_STYLE[v] || null}
+                      height={30} fontSize={12}
+                    />
+                  </div>
                   )}
                 </div>
               </div>
@@ -141,41 +144,44 @@ function SiteStatusModal({ status, color, sites, onClose, onSelectSite, onUpdate
 }
 
 // ─── 현장상태 / 사춤현황 / 시공팀 선택 ─────────────────────────────────────────
-function SiteSelects({ values, onChange, height = 30 }) {
-  const sc = QUICK_STATUS_COLORS[values.status] || { bg: 'var(--bg)', color: 'var(--text-3)' };
-  const sa = SACHUM_STYLE[values.sachumStatus];
-  const team = values.constructTeam ? teamStyle(values.constructTeam) : null;
-  const base = { flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, padding: '0 4px', height, borderRadius: 8, cursor: 'pointer' };
-  const emptyStyle = { background: 'var(--bg)', color: 'var(--text-3)', border: '1.5px dashed var(--border)' };
-  const stop = e => e.stopPropagation();
+function SiteSelects({ values, onChange, height = 32 }) {
+  const toOpts = (arr) => arr.map(v => ({ value: v, label: v }));
   return (
-    <div style={{ display: 'flex', gap: 6 }} onClick={stop}>
-      <select
-        value={values.status || QUICK_STATUSES[0]}
-        onChange={e => onChange('status', e.target.value)}
-        style={{ ...base, background: sc.bg, color: sc.color, border: `1.5px solid ${sc.color}` }}
-        aria-label="현장상태"
-      >
-        {statusOptionsFor(values.status).map(st => <option key={st} value={st}>{st}</option>)}
-      </select>
-      <select
-        value={values.sachumStatus || ''}
-        onChange={e => onChange('sachumStatus', e.target.value)}
-        style={{ ...base, ...(sa ? { background: sa.bg, color: sa.color, border: `1.5px solid ${sa.color}` } : emptyStyle) }}
-        aria-label="사춤현황"
-      >
-        <option value="">사춤현황</option>
-        {SACHUM_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
-      </select>
-      <select
-        value={values.constructTeam || ''}
-        onChange={e => onChange('constructTeam', e.target.value)}
-        style={{ ...base, ...(team ? { background: team.bg, color: team.color, border: `1.5px solid ${team.color}` } : emptyStyle) }}
-        aria-label="시공팀"
-      >
-        <option value="">시공팀</option>
-        {TEAM_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
-      </select>
+    <div style={{ display: 'flex', gap: 6 }} onClick={e => e.stopPropagation()}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Dropdown
+          ariaLabel="현장상태"
+          value={values.status || QUICK_STATUSES[0]}
+          options={toOpts(statusOptionsFor(values.status))}
+          onChange={v => onChange('status', v)}
+          styleFor={v => QUICK_STATUS_COLORS[v] || STATUS_STYLE[v] || null}
+          height={height}
+        />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Dropdown
+          ariaLabel="사춤현황"
+          value={values.sachumStatus || ''}
+          options={toOpts(SACHUM_OPTIONS)}
+          onChange={v => onChange('sachumStatus', v)}
+          styleFor={v => SACHUM_STYLE[v] || null}
+          placeholder="사춤현황"
+          clearLabel="선택 안 함"
+          height={height}
+        />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Dropdown
+          ariaLabel="시공팀"
+          value={values.constructTeam || ''}
+          options={toOpts(TEAM_OPTIONS)}
+          onChange={v => onChange('constructTeam', v)}
+          styleFor={v => (v ? teamStyle(v) : null)}
+          placeholder="시공팀"
+          clearLabel="선택 안 함"
+          height={height}
+        />
+      </div>
     </div>
   );
 }
@@ -487,8 +493,6 @@ export default function Dashboard() {
   const todayStr = toLocalDateStr(today);
   const d1 = new Date(today); d1.setDate(d1.getDate() + 1);
   const tomorrowStr = toLocalDateStr(d1);
-  const d7 = new Date(today); d7.setDate(d7.getDate() + 7);
-  const sevenDaysStr = toLocalDateStr(d7);
 
   const TYPE_LABEL = { measure: '실측', construct: '시공', collect: '수금' };
   const TYPE_CLASS  = { measure: 'measure', construct: 'construct', collect: 'collect' };
@@ -553,29 +557,6 @@ export default function Dashboard() {
     }));
   })();
 
-  const scheduleMap = {};
-  const scheduleOrder = [];
-  const ensureCompany = (name) => {
-    if (!scheduleMap[name]) { scheduleMap[name] = { measure: 0, construct: 0, todo: 0 }; scheduleOrder.push(name); }
-  };
-  for (let i = 1; i <= 7; i++) {
-    const d = new Date(today); d.setDate(d.getDate() + i);
-    const ds = toLocalDateStr(d);
-    sites.forEach(s => {
-      if (s.measureDate === ds || s.constructDate === ds) {
-        ensureCompany(s.companyName);
-        if (s.measureDate === ds)   scheduleMap[s.companyName].measure++;
-        if (s.constructDate === ds) scheduleMap[s.companyName].construct++;
-      }
-    });
-  }
-  (todos || []).filter(t => t.dueDate && t.dueDate > todayStr && t.dueDate <= sevenDaysStr && t.completed !== 'true').forEach(t => {
-    const site = sites.find(s => s.id === t.siteId);
-    const company = site?.companyName || t.siteName || '기타';
-    ensureCompany(company);
-    scheduleMap[company].todo++;
-  });
-  const scheduleGroups = scheduleOrder.map(name => ({ name, ...scheduleMap[name] }));
 
   const legacyMeasureDoneCount = sites.filter(s => s.status === '실측완료').length;
   const statItems = [
@@ -924,7 +905,7 @@ export default function Dashboard() {
         </div>
       </div>
       <div className="section">
-        <div className="section-title">진행 중 현장</div>
+        <div className="section-title">진행현장</div>
         <div className="card">
           {[...Array(3)].map((_, i) => (
             <div key={i} style={{ padding: '12px 16px', borderBottom: i < 2 ? '1px solid var(--border)' : 'none' }}>
@@ -1096,38 +1077,12 @@ export default function Dashboard() {
             )}
           </div>
 
-          {/* 4. 향후 일정 */}
-          {scheduleGroups.length > 0 && (
-            <div className="section">
-              <div className="section-title">
-                향후 일정
-                <button className="section-link" onClick={() => navigate('/calendar')}>달력 보기</button>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {scheduleGroups.map((g) => (
-                  <div
-                    key={g.name}
-                    style={{ background: 'var(--surface)', borderRadius: 'var(--radius)', padding: '12px', boxShadow: 'var(--shadow-sm)', cursor: 'pointer' }}
-                    onClick={() => navigate('/sites', { state: { companyFilter: g.name } })}
-                  >
-                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                      {g.measure > 0 && <span style={{ fontSize: 12, color: '#34D399', fontWeight: 600 }}>실측 {g.measure}건</span>}
-                      {g.construct > 0 && <span style={{ fontSize: 12, color: '#FB923C', fontWeight: 600 }}>시공 {g.construct}건</span>}
-                      {g.todo > 0 && <span style={{ fontSize: 12, color: 'var(--purple)', fontWeight: 600 }}>할일 {g.todo}건</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* 5. 진행중 현장 */}
           {(mainActiveSites.length > 0 || completedActiveSites.length > 0) && (
             <div className="section">
               <div className="section-title">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  진행 중 현장
+                  진행현장
                   <button
                     onClick={handleSortBySchedule}
                     aria-label="실측일·시공일 기준 정렬"

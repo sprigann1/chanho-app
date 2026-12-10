@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate } from '../utils/date';
@@ -12,53 +12,6 @@ function formatAmount(n) {
 }
 
 const NUM = { fontVariantNumeric: 'tabular-nums' };
-
-function InlineAmount({ value, onSave }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const inputRef = useRef(null);
-
-  const startEdit = () => {
-    setDraft(String(Number(value) || 0));
-    setEditing(true);
-    setTimeout(() => inputRef.current?.select(), 30);
-  };
-
-  const save = () => {
-    onSave(Number(draft) || 0);
-    setEditing(false);
-  };
-
-  if (editing) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <input
-          ref={inputRef}
-          type="number"
-          inputMode="numeric"
-          value={draft}
-          onChange={e => setDraft(e.target.value)}
-          onBlur={save}
-          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
-          autoFocus
-          aria-label="수금액"
-          style={{ ...NUM, width: 116, height: 32, padding: '0 8px', borderRadius: 8, border: '1.5px solid var(--primary)', fontSize: 13, fontWeight: 600, background: 'var(--surface)', color: 'var(--text-1)' }}
-        />
-        <button onMouseDown={e => e.preventDefault()} onClick={save} style={{ fontSize: 12, color: '#fff', background: 'var(--primary)', height: 32, padding: '0 10px', borderRadius: 8, fontWeight: 700 }}>확인</button>
-      </div>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={startEdit}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, background: 'none', fontSize: 12, fontWeight: 600, color: 'var(--text-3)' }}
-    >
-      금액 수정 <span style={{ fontSize: 10, color: 'var(--text-4)' }}>✎</span>
-    </button>
-  );
-}
 
 const Chevron = ({ dir }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -131,10 +84,10 @@ export default function Collections() {
     companyMap[name].total += amountOf(s);
   });
 
-  const handleUpdateAmount = (site, val) => {
-    // 바꾼 칸만 저장 (현장 전체를 덮어쓰지 않음)
-    if (amountOf(site) === val) return;
-    updateSite({ id: site.id, collectedAmount: val });
+  // 수금완료 처리: 현장상태만 '수금완료'로 바꿈 (다른 칸은 그대로)
+  const markPaid = (site) => {
+    if (!window.confirm(`'${site.siteName}'을(를) 수금완료로 바꿀까요?`)) return;
+    updateSite({ id: site.id, status: '수금완료' });
   };
 
   return (
@@ -248,7 +201,14 @@ export default function Collections() {
                             {formatAmount(amountOf(s))}
                           </div>
                           {!isCollectedView && (
-                            <InlineAmount value={s.collectedAmount} onSave={val => handleUpdateAmount(s, val)} />
+                            <button
+                              type="button"
+                              onClick={() => markPaid(s)}
+                              className="collect-card"
+                              style={{ marginTop: 6, height: 32, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 700, background: TONE_PAID.light, color: TONE_PAID.color, border: `1.5px solid ${TONE_PAID.color}` }}
+                            >
+                              수금완료
+                            </button>
                           )}
                         </div>
                       </div>

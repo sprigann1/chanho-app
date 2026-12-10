@@ -283,14 +283,18 @@ export default function CommissionSection() {
 
         {/* 요약 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-          <div style={{ background: 'var(--primary-light)', borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary)' }}>총 영업수수료</div>
-            <div style={{ ...NUM, fontSize: 20, fontWeight: 800, color: 'var(--primary)', marginTop: 4, letterSpacing: '-0.3px' }}>{won(totals.commission)}</div>
-          </div>
-          <div style={{ background: 'var(--bg)', borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-3)' }}>이번 달 총 수령</div>
-            <div style={{ ...NUM, fontSize: 20, fontWeight: 800, color: 'var(--text-1)', marginTop: 4, letterSpacing: '-0.3px' }}>{won(pb.total)}</div>
-          </div>
+          {[
+            { label: '총 영업수수료', value: totals.commission, dot: 'var(--primary)' },
+            { label: '이번 달 총 수령', value: pb.total, dot: 'var(--green)' },
+          ].map(t => (
+            <div key={t.label} style={{ background: 'var(--bg)', borderRadius: 12, padding: '12px 14px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: t.dot, flexShrink: 0 }} />
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-2)' }}>{t.label}</span>
+              </div>
+              <div style={{ ...NUM, fontSize: 19, fontWeight: 800, color: 'var(--text-1)', marginTop: 6, letterSpacing: '-0.3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{won(t.value)}</div>
+            </div>
+          ))}
         </div>
 
         {warnings.length > 0 && (
@@ -322,19 +326,19 @@ export default function CommissionSection() {
 
             {/* 월급 내역 */}
             <SubTitle>월급 내역</SubTitle>
-            <Row
-              label="통장 입금"
-              sub={`${won(salary.reportedSalary)} − 4대보험 ${won(salary.insurance)}\n기본급 ${won(salary.baseSalary)} + 현금 ${won(salary.cashBonus)} + 수수료 ${won(pb.commissionInDeposit)} 포함`}
-              value={won(pb.deposit)}
-            />
+            <Row label="통장 입금" value={won(pb.deposit)} />
             <Row
               label="따로 받을 수수료"
-              sub={`총수수료 − 통장에 포함된 수수료 ${won(pb.commissionInDeposit)}`}
               value={won(pb.extraCommission)}
               color={pb.extraCommission < 0 ? 'var(--red)' : undefined}
             />
-            <div style={{ borderTop: '1px solid var(--border)', marginTop: 4 }}>
-              <Row label="이번 달 총 수령" value={won(pb.total)} strong />
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+              marginTop: 8, padding: '14px 16px', borderRadius: 12,
+              background: 'var(--primary)', color: '#fff',
+            }}>
+              <span style={{ fontSize: 14, fontWeight: 700 }}>이번 달 총 수령</span>
+              <span style={{ ...NUM, fontSize: 19, fontWeight: 800, letterSpacing: '-0.3px', whiteSpace: 'nowrap' }}>{won(pb.total)}</span>
             </div>
 
             {/* 업체별 */}
@@ -358,10 +362,14 @@ export default function CommissionSection() {
               const owner = g.company?.owner || '';
               const groupFee = g.sites.reduce((sum, x) => sum + siteCommission(x, owner, salary), 0);
               return (
-                <div key={g.name} style={{ marginBottom: 8, background: 'var(--bg)', borderRadius: 12, padding: '12px 12px 4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div key={g.name} style={{ marginBottom: 10, background: 'var(--surface)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' }}>
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                    padding: '10px 12px', background: 'var(--bg)',
+                    borderLeft: `4px solid ${owner ? OWNER_STYLE[owner].color : 'var(--text-4)'}`,
+                  }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
                       <div style={{ ...NUM, fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{g.sites.length}건 · 수수료 {won(groupFee)}</div>
                     </div>
                     {g.company ? (
@@ -394,7 +402,7 @@ export default function CommissionSection() {
                     const reading = readingIds.has(s.id);
                     const hasQuote = getImageList(s, 'quote').length > 0;
                     return (
-                      <div key={s.id} style={{ padding: '10px 0 6px', marginTop: 10, borderTop: '1px solid var(--border)' }}>
+                      <div key={s.id} style={{ padding: '10px 12px 6px', borderTop: '1px solid var(--border)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                           <div style={{ minWidth: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.siteName}</div>
                           <div style={{ ...NUM, fontSize: 14, fontWeight: 700, color: 'var(--text-1)', flexShrink: 0 }}>{won(siteCommission(s, owner, salary))}</div>
