@@ -5,7 +5,7 @@ import { fmtDate } from '../utils/date';
 import { readQuoteAmount } from '../utils/readQuote';
 import {
   OWNER_OPTIONS, OWNER_STYLE, getImageList,
-  commissionPeriod, commissionRate, siteCommission, salaryBreakdown,
+  commissionPeriod, siteCommission, salaryBreakdown,
 } from '../utils/siteFields';
 
 const won = (n) => `${Math.round(Number(n) || 0).toLocaleString()}원`;
@@ -121,7 +121,7 @@ function BaseAmountEditor({ value, onSave }) {
 }
 
 export default function CommissionSection() {
-  const { sites, updateSite, salary, saveSalary, showToast } = useData();
+  const { sites, companies, updateSite, updateCompany, salary, saveSalary, showToast } = useData();
   const [pay, setPay] = useState(defaultPayMonth);
   const [open, setOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -135,20 +135,40 @@ export default function CommissionSection() {
     .sort((a, b) => a.constructDate.localeCompare(b.constructDate)),
   [sites, start, end]);
 
+  // 업체 이름 → 업체 (현장은 업체 이름으로 연결됨)
+  const companyByName = useMemo(() => {
+    const m = {};
+    companies.forEach(c => { m[c.name] = c; });
+    return m;
+  }, [companies]);
+  const ownerOf = (s) => companyByName[s.companyName]?.owner || '';
+
+  // 업체별로 묶기
+  const groups = useMemo(() => {
+    const m = new Map();
+    list.forEach(s => {
+      const name = s.companyName || '기타';
+      if (!m.has(name)) m.set(name, { name, company: companyByName[name], sites: [] });
+      m.get(name).sites.push(s);
+    });
+    return [...m.values()];
+  }, [list, companyByName]);
+
   const totals = useMemo(() => {
     const t = { 회사: { base: 0, fee: 0, n: 0 }, 본인: { base: 0, fee: 0, n: 0 }, commission: 0, missingBase: 0, missingOwner: 0 };
     list.forEach(s => {
-      const key = s.siteOwner === '본인' ? '본인' : '회사';
-      const fee = siteCommission(s, salary);
+      const owner = ownerOf(s);
+      const key = owner === '본인' ? '본인' : '회사';
+      const fee = siteCommission(s, owner, salary);
       t[key].base += Number(s.commissionBase) || 0;
       t[key].fee += fee;
       t[key].n += 1;
       t.commission += fee;
       if (s.commissionBase === '' || s.commissionBase == null) t.missingBase += 1;
-      if (!s.siteOwner) t.missingOwner += 1;
     });
+    t.missingOwner = groups.filter(g => !g.company?.owner).length;
     return t;
-  }, [list, salary]);
+  }, [list, groups, salary, companyByName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pb = salaryBreakdown(totals.commission, salary);
 
@@ -224,7 +244,7 @@ export default function CommissionSection() {
         {(totals.missingBase > 0 || totals.missingOwner > 0 || insuranceMissing) && (
           <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 8, lineHeight: 1.5 }}>
             {totals.missingBase > 0 && <div>· 기준금액 없는 현장 {totals.missingBase}건 (수수료 0원으로 계산)</div>}
-            {totals.missingOwner > 0 && <div>· 현장구분 미지정 {totals.missingOwner}건 (회사 {salary.companyRate}%로 계산)</div>}
+            {totals.missingOwner > 0 && <div>· 업체구분 미지정 {totals.missingOwner}곳 (회사 {salary.companyRate}%로 계산)</div>}
             {insuranceMissing && <div>· ⚙ 설정에서 4대보험 공제액을 입력하세요</div>}
           </div>
         )}
@@ -243,7 +263,7 @@ export default function CommissionSection() {
               {OWNER_OPTIONS.map(o => (
                 <Row
                   key={o}
-                  label={`${o} 현장 ${totals[o].n}건 × ${o === '본인' ? salary.ownRate : salary.companyRate}%`}
+                  label={`${o} 업체 현장 ${totals[o].n}건 × ${o === '본인' ? salary.ownRate : salary.companyRate}%`}
                   sub={`기준금액 합계 ${won(totals[o].base)}`}
                   value={won(totals[o].fee)}
                 />
@@ -268,7 +288,7 @@ export default function CommissionSection() {
             {/* 현장 목록 */}
             <div style={{ borderTop: '1.5px solid var(--border)', paddingTop: 10, marginTop: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)' }}>현장별 수수료</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)' }}>업체별 수수료</div>
                 {readable.length > 0 && (
                   <button
                     onClick={readAllMissing}
@@ -282,55 +302,69 @@ export default function CommissionSection() {
               {list.length === 0 && (
                 <div style={{ fontSize: 13, color: 'var(--text-3)', padding: '12px 0', textAlign: 'center' }}>이 기간에 시공한 현장이 없습니다</div>
               )}
-              {list.map((s, i) => {
-                const reading = readingIds.has(s.id);
-                const hasQuote = getImageList(s, 'quote').length > 0;
+              {groups.map(g => {
+                const owner = g.company?.owner || '';
+                const groupFee = g.sites.reduce((sum, x) => sum + siteCommission(x, owner, salary), 0);
                 return (
-                  <div key={s.id} style={{ padding: '10px 0', borderBottom: i < list.length - 1 ? '1px solid var(--border)' : 'none' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div key={g.name} style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }}>
+                    {/* 업체 + 업체구분 (그 업체의 모든 현장에 적용) */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.siteName}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{s.companyName} · 시공 {fmtDate(s.constructDate)}</div>
+                        <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 1 }}>{g.sites.length}건 · {won(groupFee)}</div>
                       </div>
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-1)' }}>{won(siteCommission(s, salary))}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-3)' }}>{commissionRate(s, salary)}%</div>
-                      </div>
+                      {g.company ? (
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          {OWNER_OPTIONS.map(o => {
+                            const active = owner === o;
+                            const st = OWNER_STYLE[o];
+                            return (
+                              <button
+                                key={o}
+                                onClick={() => { if (!active) updateCompany({ id: g.company.id, owner: o }); }}
+                                style={{
+                                  fontSize: 12, fontWeight: 700, padding: '5px 10px', borderRadius: 6,
+                                  background: active ? st.bg : 'var(--surface)', color: active ? st.color : 'var(--text-3)',
+                                  border: `1.5px solid ${active ? st.color : 'var(--border)'}`,
+                                }}
+                              >
+                                {o} {o === '본인' ? salary.ownRate : salary.companyRate}%
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 12, color: 'var(--text-3)' }}>업체 없음</span>
+                      )}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        {OWNER_OPTIONS.map(o => {
-                          const active = s.siteOwner === o;
-                          const st = OWNER_STYLE[o];
-                          return (
-                            <button
-                              key={o}
-                              onClick={() => { if (!active) updateSite({ id: s.id, siteOwner: o }); }}
-                              style={{
-                                fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 6,
-                                background: active ? st.bg : 'var(--bg)', color: active ? st.color : 'var(--text-3)',
-                                border: `1.5px solid ${active ? st.color : 'transparent'}`,
-                              }}
-                            >
-                              {o}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <BaseAmountEditor value={s.commissionBase} onSave={n => updateSite({ id: s.id, commissionBase: n })} />
-                        {hasQuote && (
-                          <button
-                            onClick={() => readOne(s)}
-                            disabled={reading || !!bulk}
-                            aria-label="견적서에서 다시 읽기"
-                            style={{ fontSize: 12, fontWeight: 700, padding: '4px 8px', borderRadius: 6, background: 'var(--bg)', color: 'var(--text-2)', opacity: (reading || bulk) ? 0.5 : 1 }}
-                          >
-                            {reading ? '읽는 중' : '읽기'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                    {g.sites.map(s => {
+                      const reading = readingIds.has(s.id);
+                      const hasQuote = getImageList(s, 'quote').length > 0;
+                      return (
+                        <div key={s.id} style={{ padding: '8px 0 0', marginTop: 8, borderTop: '1px solid var(--border)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.siteName}</div>
+                              <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 1 }}>시공 {fmtDate(s.constructDate)}</div>
+                            </div>
+                            <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-1)', flexShrink: 0 }}>{won(siteCommission(s, owner, salary))}</div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                            <BaseAmountEditor value={s.commissionBase} onSave={n => updateSite({ id: s.id, commissionBase: n })} />
+                            {hasQuote && (
+                              <button
+                                onClick={() => readOne(s)}
+                                disabled={reading || !!bulk}
+                                aria-label="견적서에서 다시 읽기"
+                                style={{ fontSize: 12, fontWeight: 700, padding: '4px 8px', borderRadius: 6, background: 'var(--surface)', color: 'var(--text-2)', opacity: (reading || bulk) ? 0.5 : 1 }}
+                              >
+                                {reading ? '읽는 중' : '읽기'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}

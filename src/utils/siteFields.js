@@ -93,7 +93,7 @@ export function hasAS(site) {
 }
 
 // ─── 영업수수료 ──────────────────────────────────────────────────────────────
-// 현장구분 (새 필드 siteOwner) — 기존 현장은 값이 없으면 '미지정'
+// 업체구분 (업체의 새 필드 owner) — 그 업체의 모든 현장(앞으로 들어올 현장 포함)에 같은 요율 적용
 export const OWNER_OPTIONS = ['회사', '본인'];
 export const OWNER_STYLE = {
   '회사': { bg: '#EFF6FF', color: '#2563EB' },
@@ -119,13 +119,14 @@ export function commissionPeriod(year, month) {
   return { start: d(year, month - 2, 24), end: d(year, month - 1, 23) };
 }
 
-export function commissionRate(site, salary) {
-  return site.siteOwner === '본인' ? Number(salary.ownRate) || 0 : Number(salary.companyRate) || 0;
+// owner: 현장이 속한 업체의 구분 ('회사' | '본인' | '' = 미지정 → 회사 요율)
+export function commissionRate(owner, salary) {
+  return owner === '본인' ? Number(salary.ownRate) || 0 : Number(salary.companyRate) || 0;
 }
 
-export function siteCommission(site, salary) {
+export function siteCommission(site, owner, salary) {
   const base = Number(site.commissionBase) || 0;
-  return Math.round(base * commissionRate(site, salary) / 100);
+  return Math.round(base * commissionRate(owner, salary) / 100);
 }
 
 // 월급 내역 (원래 기본급 + 현금 + 총수수료 − 4대보험 = 받을 돈)

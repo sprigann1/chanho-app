@@ -476,7 +476,6 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     asDate: site.asDate || '',
     asTime: site.asTime || '09:00',
     asStatus: site.asStatus || '',
-    siteOwner: site.siteOwner || '',
     commissionBase: site.commissionBase ?? '',
     measureImageUrls: getImageList(site, 'measure'),
     quoteImageUrls: getImageList(site, 'quote'),
@@ -488,7 +487,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     contractAmount: '', collectedAmount: '',
     status: defaultStatus, asContent: '', asDate: '', asTime: '09:00', asStatus: '',
     sachumStatus: '', constructTeam: '',
-    siteOwner: '', commissionBase: '',
+    commissionBase: '',
     measureImageUrls: [], quoteImageUrls: [],
   });
   // 처음 열었을 때의 값 — 저장 시 실제로 바뀐 항목만 골라내는 기준
@@ -663,16 +662,6 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               />
             </div>
             <div className="form-group">
-              <label className="form-label">현장구분</label>
-              <ChipGroup
-                options={OWNER_OPTIONS}
-                columns={2}
-                value={form.siteOwner}
-                onChange={v => set('siteOwner', v)}
-                styleFor={o => OWNER_STYLE[o]}
-              />
-            </div>
-            <div className="form-group">
               <label className="form-label">실측일</label>
               <ScheduleField date={form.measureDate} time={form.measureTime} onDateChange={v => set('measureDate', v)} onTimeChange={v => set('measureTime', v)} />
             </div>
@@ -768,12 +757,22 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
 
 // ─── Company Modal ────────────────────────────────────────────────────────────
 function CompanyModal({ company, onClose, onSave }) {
-  const [form, setForm] = useState(company || { name: '', contact: '', phone: '', address: '', memo: '' });
+  const [form, setForm] = useState(company
+    ? { ...company, owner: company.owner || '' }
+    : { name: '', contact: '', phone: '', address: '', memo: '', owner: '' });
+  const initialRef = useRef(form);
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.name.trim()) return alert('업체명을 입력하세요');
-    onSave(form);
+    if (!company) { onSave(form); return; }
+    // 수정: 바꾼 칸만 저장
+    const changed = {};
+    Object.keys(form).forEach(k => {
+      if (k !== 'id' && JSON.stringify(form[k]) !== JSON.stringify(initialRef.current[k])) changed[k] = form[k];
+    });
+    if (Object.keys(changed).length === 0) { onClose(); return; }
+    onSave(changed);
   };
   return (
     <SwipeableModal onClose={onClose}>
@@ -786,6 +785,16 @@ function CompanyModal({ company, onClose, onSave }) {
           <div className="form-group">
             <label className="form-label">업체명 *</label>
             <input className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="업체명 입력" />
+          </div>
+          <div className="form-group">
+            <label className="form-label">업체구분 <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 영업수수료 회사 3% / 본인 4%</span></label>
+            <ChipGroup
+              options={OWNER_OPTIONS}
+              columns={2}
+              value={form.owner}
+              onChange={v => set('owner', v)}
+              styleFor={o => OWNER_STYLE[o]}
+            />
           </div>
           <div className="form-row">
             <div className="form-group">
@@ -1159,6 +1168,9 @@ export default function Sites() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <div>
                     <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-1)' }}>{company.name}</span>
+                    {OWNER_STYLE[company.owner] && (
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, marginLeft: 6, verticalAlign: 'middle', position: 'relative', top: -2, background: OWNER_STYLE[company.owner].bg, color: OWNER_STYLE[company.owner].color }}>{company.owner}</span>
+                    )}
                     {company.contact && (
                       <span style={{ fontSize: 12, color: 'var(--text-3)', marginLeft: 8 }}>
                         {company.contact}
