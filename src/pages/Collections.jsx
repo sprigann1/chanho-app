@@ -11,12 +11,7 @@ function formatAmount(n) {
   return `${num.toLocaleString()}원`;
 }
 
-function formatAmountShort(n) {
-  const num = Number(n) || 0;
-  if (num >= 100000000) return `${(num / 100000000).toFixed(1)}억`;
-  if (num >= 10000) return `${Math.floor(num / 10000).toLocaleString()}만`;
-  return num.toLocaleString();
-}
+const NUM = { fontVariantNumeric: 'tabular-nums' };
 
 function InlineAmount({ value, onSave }) {
   const [editing, setEditing] = useState(false);
@@ -40,32 +35,43 @@ function InlineAmount({ value, onSave }) {
         <input
           ref={inputRef}
           type="number"
+          inputMode="numeric"
           value={draft}
           onChange={e => setDraft(e.target.value)}
           onBlur={save}
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
           autoFocus
-          style={{ width: 90, padding: '4px 8px', borderRadius: 6, border: '1.5px solid var(--primary)', fontSize: 13, fontWeight: 600 }}
+          aria-label="수금액"
+          style={{ ...NUM, width: 116, height: 32, padding: '0 8px', borderRadius: 8, border: '1.5px solid var(--primary)', fontSize: 13, fontWeight: 600, background: 'var(--surface)', color: 'var(--text-1)' }}
         />
-        <button onClick={save} style={{ fontSize: 12, color: '#fff', background: 'var(--primary)', padding: '4px 8px', borderRadius: 6, fontWeight: 600 }}>확인</button>
+        <button onMouseDown={e => e.preventDefault()} onClick={save} style={{ fontSize: 12, color: '#fff', background: 'var(--primary)', height: 32, padding: '0 10px', borderRadius: 8, fontWeight: 700 }}>확인</button>
       </div>
     );
   }
 
   return (
-    <div
+    <button
+      type="button"
       onClick={startEdit}
-      style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer', color: '#16A34A', fontWeight: 600, fontSize: 14 }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, background: 'none', fontSize: 12, fontWeight: 600, color: 'var(--text-3)' }}
     >
-      수금 {formatAmountShort(value)}원
-      <span style={{ fontSize: 10, color: 'var(--text-3)' }}>✎</span>
-    </div>
+      금액 수정 <span style={{ fontSize: 10, color: 'var(--text-4)' }}>✎</span>
+    </button>
   );
 }
 
-// 배지 색상 — 미수금: 실측예정(#3B82F6), 수금완료: 수금완료(#D97706)
-const BADGE_UNCOLLECTED = { bg: '#3B82F6', text: '#FFFFFF', displayColor: '#3B82F6' };
-const BADGE_COLLECTED   = { bg: '#D97706', text: '#FFFFFF', displayColor: '#D97706' };
+const Chevron = ({ dir }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d={dir < 0 ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+// 미수금: 현장 상태 색(실측예정 파랑) / 수금완료: 수금완료 상태 색(주황)
+const TONE_UNPAID = { color: '#3B82F6', light: 'var(--primary-light)' };
+const TONE_PAID   = { color: '#D97706', light: 'var(--orange-light)' };
+
+const amountOf = (s) => Number(s.collectedAmount) || 0;
+const isPaid = (s) => s.status === '수금완료';
 
 export default function Collections() {
   const { sites, updateSite, refresh } = useData();
@@ -85,59 +91,32 @@ export default function Collections() {
   };
 
   const monthPrefix = `${monthYear.year}-${String(monthYear.month + 1).padStart(2, '0')}`;
+  const byConstruct = (a, b) => (a.constructDate || '').localeCompare(b.constructDate || '');
 
-  // ── 전체 현황 ────────────────────────────────────────────────────────────────
-  const totalCollected   = sites.reduce((s, x) => s + (Number(x.collectedAmount) || 0), 0);
-  const totalContract    = sites.reduce((s, x) => s + (Number(x.contractAmount) || 0), 0);
-  const totalUncollected = totalContract - totalCollected;
-
-  // ── 해당월 시공 현황 ─────────────────────────────────────────────────────────
-  const monthSitesAll = sites
-    .filter(s => s.constructDate?.startsWith(monthPrefix))
-    .map(s => ({
-      ...s,
-      uncollected: (Number(s.contractAmount) || 0) - (Number(s.collectedAmount) || 0),
-    }));
-
-  const monthCollectedTotal   = monthSitesAll.reduce((sum, s) => sum + (Number(s.collectedAmount) || 0), 0);
-  const monthUncollectedTotal = monthSitesAll.reduce((sum, s) => sum + Math.max(0, s.uncollected), 0);
-
-  const monthUncollectedSites = monthSitesAll
-    .filter(s => s.uncollected > 0)
-    .sort((a, b) => (a.constructDate || '').localeCompare(b.constructDate || ''));
-
-  const monthCollectedSites = monthSitesAll
-    .filter(s => s.uncollected <= 0 && Number(s.collectedAmount) > 0)
-    .sort((a, b) => (a.constructDate || '').localeCompare(b.constructDate || ''));
-
-  const allUncollectedSites = sites
-    .map(s => ({ ...s, uncollected: (Number(s.contractAmount) || 0) - (Number(s.collectedAmount) || 0) }))
-    .filter(s => s.uncollected > 0)
-    .sort((a, b) => (a.constructDate || '').localeCompare(b.constructDate || ''));
-
-  const allCollectedSites = sites
-    .map(s => ({ ...s, uncollected: (Number(s.contractAmount) || 0) - (Number(s.collectedAmount) || 0) }))
-    .filter(s => s.uncollected <= 0 && Number(s.collectedAmount) > 0)
-    .sort((a, b) => (a.constructDate || '').localeCompare(b.constructDate || ''));
+  // 수금액(견적 합계)이 있는 현장만 — 현장상태가 '수금완료'면 수금완료, 아니면 미수금
+  const withAmount = sites.filter(s => s.status !== '취소' && amountOf(s) > 0);
+  const allUnpaid  = withAmount.filter(s => !isPaid(s)).sort(byConstruct);
+  const allPaid    = withAmount.filter(isPaid).sort(byConstruct);
+  const monthSites = withAmount.filter(s => s.constructDate?.startsWith(monthPrefix));
+  const monthUnpaid = monthSites.filter(s => !isPaid(s)).sort(byConstruct);
+  const monthPaid   = monthSites.filter(isPaid).sort(byConstruct);
+  const sum = (arr) => arr.reduce((t, s) => t + amountOf(s), 0);
 
   const mn = monthYear.month + 1;
-  // 왼쪽: 미수금, 오른쪽: 수금완료
   const badges = [
-    { key: 'total-uncollected', label: '전체 미수금',      amount: totalUncollected,      scheme: BADGE_UNCOLLECTED, sites: allUncollectedSites,   isCollected: false },
-    { key: 'total-collected',   label: '전체 수금완료',    amount: totalCollected,        scheme: BADGE_COLLECTED,   sites: allCollectedSites,     isCollected: true },
-    { key: 'month-uncollected', label: `${mn}월 미수금`,   amount: monthUncollectedTotal, scheme: BADGE_UNCOLLECTED, sites: monthUncollectedSites, isCollected: false },
-    { key: 'month-collected',   label: `${mn}월 수금완료`, amount: monthCollectedTotal,   scheme: BADGE_COLLECTED,   sites: monthCollectedSites,   isCollected: true },
-  ];
+    { key: 'total-uncollected', label: '전체 미수금',      tone: TONE_UNPAID, sites: allUnpaid,   isCollected: false },
+    { key: 'total-collected',   label: '전체 수금완료',    tone: TONE_PAID,   sites: allPaid,     isCollected: true },
+    { key: 'month-uncollected', label: `${mn}월 미수금`,   tone: TONE_UNPAID, sites: monthUnpaid, isCollected: false },
+    { key: 'month-collected',   label: `${mn}월 수금완료`, tone: TONE_PAID,   sites: monthPaid,   isCollected: true },
+  ].map(b => ({ ...b, amount: sum(b.sites) }));
 
-  const activeBadgeData = badges.find(b => b.key === activeBadge);
-  const displaySites    = activeBadgeData ? activeBadgeData.sites : monthUncollectedSites;
-  const isCollectedView = activeBadgeData?.isCollected ?? false;
-  const displayColor    = activeBadgeData ? activeBadgeData.scheme.displayColor : BADGE_UNCOLLECTED.displayColor;
-  const displayLabel    = activeBadgeData ? activeBadgeData.label : `${mn}월 미수금`;
-  const displayTotal    = displaySites.reduce(
-    (sum, s) => sum + (isCollectedView ? (Number(s.collectedAmount) || 0) : s.uncollected),
-    0
-  );
+  const activeBadgeData = badges.find(b => b.key === activeBadge) || badges[2];
+  const displaySites    = activeBadgeData.sites;
+  const isCollectedView = activeBadgeData.isCollected;
+  const displayColor    = activeBadgeData.tone.color;
+  const displayLabel    = activeBadgeData.label;
+  const displayTotal    = activeBadgeData.amount;
+  const isMonthView     = activeBadgeData.key.startsWith('month');
 
   // 업체별 그룹핑
   const companyMap   = {};
@@ -149,19 +128,13 @@ export default function Collections() {
       companyOrder.push(name);
     }
     companyMap[name].sites.push(s);
-    companyMap[name].total += isCollectedView ? (Number(s.collectedAmount) || 0) : s.uncollected;
+    companyMap[name].total += amountOf(s);
   });
 
   const handleUpdateAmount = (site, val) => {
     // 바꾼 칸만 저장 (현장 전체를 덮어쓰지 않음)
-    if ((Number(site.collectedAmount) || 0) === val) return;
+    if (amountOf(site) === val) return;
     updateSite({ id: site.id, collectedAmount: val });
-  };
-
-  const navBtn = {
-    fontSize: 20, fontWeight: 700, color: 'var(--text-2)',
-    padding: '4px 5px', background: 'none', letterSpacing: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
   };
 
   return (
@@ -170,30 +143,34 @@ export default function Collections() {
         <div className="page-title">수금 현황</div>
       </div>
 
-      {/* 4개 배지 */}
+      {/* 요약 카드 4개 */}
       <div style={{ padding: '0 16px 16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {badges.map(badge => {
-          const isActive = activeBadge === badge.key;
-          const { bg, text, displayColor: dc } = badge.scheme;
+          const isActive = activeBadgeData.key === badge.key;
+          const { color, light } = badge.tone;
           return (
-            <div
+            <button
               key={badge.key}
-              onClick={() => setActiveBadge(isActive ? null : badge.key)}
+              type="button"
+              onClick={() => setActiveBadge(badge.key)}
+              aria-pressed={isActive}
+              className="collect-card"
               style={{
-                background: bg,
-                borderRadius: 'var(--radius-lg)', padding: '10px 12px',
-                outline: isActive ? `3px solid ${dc}` : '2px solid transparent',
-                outlineOffset: isActive ? 2 : 0,
-                cursor: 'pointer',
-                transition: 'outline 0.15s',
-                boxShadow: 'var(--shadow-sm)',
+                textAlign: 'left',
+                background: isActive ? light : 'var(--surface)',
+                borderRadius: 'var(--radius-lg)', padding: '14px 14px 12px',
+                boxShadow: isActive ? `inset 0 0 0 2px ${color}` : 'var(--shadow-sm)',
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600, color: text, marginBottom: 4 }}>{badge.label}</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: text, letterSpacing: '-0.5px', lineHeight: 1.4 }}>
-                {formatAmount(badge.amount)} ({badge.sites.length}건)
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
+                <span style={{ fontSize: 13, fontWeight: 600, color: isActive ? color : 'var(--text-2)' }}>{badge.label}</span>
               </div>
-            </div>
+              <div style={{ ...NUM, fontSize: 19, fontWeight: 800, color: 'var(--text-1)', letterSpacing: '-0.4px', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {formatAmount(badge.amount)}
+              </div>
+              <div style={{ ...NUM, fontSize: 12, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>{badge.sites.length}건</div>
+            </button>
           );
         })}
       </div>
@@ -201,23 +178,28 @@ export default function Collections() {
       {/* 영업수수료 */}
       <CommissionSection />
 
-      {/* 달별 탐색 + 목록 */}
+      {/* 목록 헤더 */}
       <div style={{ padding: '0 16px' }}>
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          paddingBottom: 12, marginBottom: 16,
-          borderBottom: '2px solid var(--border)',
-        }}>
-          <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-1)' }}>
-            {displayLabel}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: displayColor, flexShrink: 0 }} />
+              <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-1)', textWrap: 'balance' }}>{displayLabel}</span>
+            </div>
+            <div style={{ ...NUM, fontSize: 13, color: 'var(--text-3)', marginTop: 4 }}>
+              {displaySites.length}건 · <span style={{ fontWeight: 700, color: displayColor }}>{formatAmount(displayTotal)}</span>
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-            <button style={navBtn} onClick={() => goMonth(-1)}>&lt;</button>
-            <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-1)', letterSpacing: 0 }}>
-              {monthYear.year}년{monthYear.month + 1}월
-            </span>
-            <button style={navBtn} onClick={() => goMonth(1)}>&gt;</button>
-          </div>
+          {isMonthView && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button className="cal-icon-btn" style={{ width: 32, height: 32 }} onClick={() => goMonth(-1)} aria-label="이전 달"><Chevron dir={-1} /></button>
+              <div style={{ ...NUM, textAlign: 'center', minWidth: 44 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-3)', lineHeight: 1.2 }}>{monthYear.year}</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1.3 }}>{mn}월</div>
+              </div>
+              <button className="cal-icon-btn" style={{ width: 32, height: 32 }} onClick={() => goMonth(1)} aria-label="다음 달"><Chevron dir={1} /></button>
+            </div>
+          )}
         </div>
 
         {/* 업체별 목록 */}
@@ -233,8 +215,9 @@ export default function Collections() {
             const group = companyMap[companyName];
             return (
               <div key={companyName} style={{ marginBottom: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
-                  <span style={{ fontSize: 19, fontWeight: 800, color: 'var(--text-1)' }}>{companyName}</span>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, margin: '0 2px 8px' }}>
+                  <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-1)' }}>{companyName}</span>
+                  <span style={{ ...NUM, fontSize: 13, fontWeight: 600, color: 'var(--text-3)' }}>{formatAmount(group.total)}</span>
                 </div>
 
                 <div style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
@@ -243,62 +226,32 @@ export default function Collections() {
                       key={s.id}
                       style={{
                         padding: '14px 16px',
-                        borderBottom: idx < group.sites.length - 1 ? '1.5px solid var(--border)' : 'none',
-                        background: 'var(--surface)',
+                        borderBottom: idx < group.sites.length - 1 ? '1px solid var(--border)' : 'none',
                       }}
                     >
-                      {/* 현장명 + 금액 */}
-                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {s.siteName}
                           </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', marginTop: 4 }}>
                             {s.constructDate && (
-                              <span style={{ fontSize: 14, color: '#34D399', fontWeight: 500 }}>
-                                시공 {fmtDate(s.constructDate)}
-                              </span>
+                              <span style={{ fontSize: 13, color: 'var(--text-3)', fontWeight: 500 }}>시공 {fmtDate(s.constructDate)}</span>
                             )}
                             {s.collectDate && (
-                              <span style={{ fontSize: 14, color: '#F59E0B', fontWeight: 500 }}>
-                                수금예정 {fmtDate(s.collectDate)}
-                              </span>
+                              <span style={{ fontSize: 13, color: '#F59E0B', fontWeight: 500 }}>수금예정 {fmtDate(s.collectDate)}</span>
                             )}
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 12 }}>
-                          <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 2 }}>
-                            {isCollectedView ? '수금완료' : '미수금'}
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <div style={{ ...NUM, fontSize: 16, fontWeight: 800, color: displayColor }}>
+                            {formatAmount(amountOf(s))}
                           </div>
-                          <div style={{ fontSize: 17, fontWeight: 800, color: displayColor }}>
-                            {isCollectedView ? formatAmount(s.collectedAmount) : formatAmount(s.uncollected)}
-                          </div>
+                          {!isCollectedView && (
+                            <InlineAmount value={s.collectedAmount} onSave={val => handleUpdateAmount(s, val)} />
+                          )}
                         </div>
                       </div>
-
-                      {/* 계약 정보 + 수금액 수정 (미수금 뷰에만) */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-2)' }}>
-                          계약 {formatAmountShort(s.contractAmount)}원
-                        </div>
-                        {!isCollectedView && (
-                          <InlineAmount
-                            value={s.collectedAmount}
-                            onSave={val => handleUpdateAmount(s, val)}
-                          />
-                        )}
-                      </div>
-
-                      {/* 수금 진행 바 */}
-                      {Number(s.contractAmount) > 0 && (
-                        <div style={{ marginTop: 8, height: 4, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-                          <div style={{
-                            height: '100%', borderRadius: 2,
-                            width: `${Math.min(100, Math.round((Number(s.collectedAmount) || 0) / Number(s.contractAmount) * 100))}%`,
-                            background: '#16A34A', transition: 'width 0.4s ease',
-                          }} />
-                        </div>
-                      )}
                     </div>
                   ))}
                 </div>

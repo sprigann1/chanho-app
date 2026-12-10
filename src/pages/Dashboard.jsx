@@ -18,6 +18,7 @@ const QUICK_STATUS_COLORS = {
   '시공예정': { bg: '#FFF7ED', color: '#FB923C' },
   '시공완료': { bg: '#CCFBF1', color: '#0D9488' },
   '수금완료': { bg: '#FEF3C7', color: '#D97706' },
+  'AS완료':   { bg: '#DCFCE7', color: '#16A34A' },
 };
 
 const STATUS_COMPANY_COLOR = {
@@ -27,6 +28,7 @@ const STATUS_COMPANY_COLOR = {
   '시공예정': '#FB923C',
   '시공완료': '#0D9488',
   '수금완료': '#D97706',
+  'AS완료':   '#16A34A',
 };
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];

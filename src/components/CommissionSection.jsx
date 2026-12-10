@@ -9,6 +9,8 @@ import {
 } from '../utils/siteFields';
 
 const won = (n) => `${Math.round(Number(n) || 0).toLocaleString()}원`;
+const NUM = { fontVariantNumeric: 'tabular-nums' };
+const isEmpty = (v) => v === '' || v == null;
 
 function shortDate(str) {
   const [, m, d] = str.split('-').map(Number);
@@ -24,14 +26,29 @@ function defaultPayMonth() {
   return { year: y, month: m };
 }
 
-function Row({ label, value, strong, sub, color }) {
+const Chevron = ({ dir }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d={dir < 0 ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+function SubTitle({ children, right }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, padding: '6px 0' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 0 8px' }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-3)' }}>{children}</div>
+      {right}
+    </div>
+  );
+}
+
+function Row({ label, sub, value, strong, color }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, padding: '8px 0' }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: strong ? 15 : 14, fontWeight: strong ? 800 : 600, color: 'var(--text-1)' }}>{label}</div>
-        {sub && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{sub}</div>}
+        <div style={{ fontSize: 14, fontWeight: strong ? 700 : 600, color: strong ? 'var(--text-1)' : 'var(--text-2)' }}>{label}</div>
+        {sub && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 3, lineHeight: 1.5, whiteSpace: 'pre-line', textWrap: 'pretty' }}>{sub}</div>}
       </div>
-      <div style={{ fontSize: strong ? 17 : 15, fontWeight: strong ? 800 : 700, color: color || 'var(--text-1)', whiteSpace: 'nowrap' }}>{value}</div>
+      <div style={{ ...NUM, fontSize: strong ? 17 : 15, fontWeight: strong ? 800 : 700, color: color || 'var(--text-1)', whiteSpace: 'nowrap' }}>{value}</div>
     </div>
   );
 }
@@ -86,10 +103,11 @@ function SalarySettingsModal({ salary, onClose, onSave }) {
   );
 }
 
-function BaseAmountEditor({ value, onSave }) {
+// 금액 탭해서 바로 고치기
+function AmountEditor({ label, value, onSave, emptyText }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const has = value !== '' && value != null;
+  const has = !isEmpty(value) && !(emptyText && !(Number(value) > 0));
   if (editing) {
     const save = () => {
       setEditing(false);
@@ -106,17 +124,21 @@ function BaseAmountEditor({ value, onSave }) {
         onChange={e => setDraft(e.target.value)}
         onBlur={save}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
-        style={{ width: 120, padding: '4px 8px', borderRadius: 6, border: '1.5px solid var(--primary)', fontSize: 13, fontWeight: 600 }}
+        aria-label={label}
+        style={{ ...NUM, width: 116, height: 32, padding: '0 8px', borderRadius: 8, border: '1.5px solid var(--primary)', fontSize: 13, fontWeight: 600, background: 'var(--surface)', color: 'var(--text-1)' }}
       />
     );
   }
   return (
-    <span
+    <button
+      type="button"
       onClick={() => { setDraft(has ? String(value) : ''); setEditing(true); }}
-      style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, color: has ? 'var(--text-2)' : 'var(--red)' }}
+      style={{ ...NUM, display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 2px', background: 'none', fontSize: 12, fontWeight: 600, color: has ? 'var(--text-2)' : 'var(--red)' }}
     >
-      {has ? `기준 ${won(value)}` : '기준금액 없음'} <span style={{ fontSize: 10, color: 'var(--text-3)' }}>✎</span>
-    </span>
+      <span style={{ color: 'var(--text-3)', fontWeight: 500 }}>{label}</span>
+      {has ? won(value) : (emptyText || '없음')}
+      <span style={{ fontSize: 10, color: 'var(--text-4)' }}>✎</span>
+    </button>
   );
 }
 
@@ -141,7 +163,6 @@ export default function CommissionSection() {
     companies.forEach(c => { m[c.name] = c; });
     return m;
   }, [companies]);
-  const ownerOf = (s) => companyByName[s.companyName]?.owner || '';
 
   // 업체별로 묶기
   const groups = useMemo(() => {
@@ -154,21 +175,29 @@ export default function CommissionSection() {
     return [...m.values()];
   }, [list, companyByName]);
 
+  // 회사/본인별 합계: 견적 합계(수금액, 양중비·철거 포함) / 기준금액(제외 후) / 수수료
   const totals = useMemo(() => {
-    const t = { 회사: { base: 0, fee: 0, n: 0 }, 본인: { base: 0, fee: 0, n: 0 }, commission: 0, missingBase: 0, missingOwner: 0 };
-    list.forEach(s => {
-      const owner = ownerOf(s);
+    const t = {
+      회사: { gross: 0, base: 0, fee: 0, n: 0 },
+      본인: { gross: 0, base: 0, fee: 0, n: 0 },
+      commission: 0, missingBase: 0, missingOwner: 0,
+    };
+    groups.forEach(g => {
+      const owner = g.company?.owner || '';
       const key = owner === '본인' ? '본인' : '회사';
-      const fee = siteCommission(s, owner, salary);
-      t[key].base += Number(s.commissionBase) || 0;
-      t[key].fee += fee;
-      t[key].n += 1;
-      t.commission += fee;
-      if (s.commissionBase === '' || s.commissionBase == null) t.missingBase += 1;
+      if (!owner) t.missingOwner += 1;
+      g.sites.forEach(s => {
+        const fee = siteCommission(s, owner, salary);
+        t[key].gross += Number(s.collectedAmount) || 0;
+        t[key].base += Number(s.commissionBase) || 0;
+        t[key].fee += fee;
+        t[key].n += 1;
+        t.commission += fee;
+        if (isEmpty(s.commissionBase)) t.missingBase += 1;
+      });
     });
-    t.missingOwner = groups.filter(g => !g.company?.owner).length;
     return t;
-  }, [list, groups, salary, companyByName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [groups, salary]);
 
   const pb = salaryBreakdown(totals.commission, salary);
 
@@ -179,13 +208,17 @@ export default function CommissionSection() {
     return { year: y, month: m };
   });
 
-  const readOne = async (site) => {
+  // onlyMissing: 비어 있는 칸만 채움 (일괄 읽기). 개별 '읽기'는 기준금액을 다시 읽어 덮어씀.
+  const readOne = async (site, onlyMissing) => {
     const urls = getImageList(site, 'quote');
     if (!urls.length) return false;
     setReadingIds(prev => new Set(prev).add(site.id));
     try {
       const r = await readQuoteAmount(urls);
-      await updateSite({ id: site.id, commissionBase: r.commissionBase });
+      const patch = {};
+      if (!onlyMissing || isEmpty(site.commissionBase)) patch.commissionBase = r.commissionBase;
+      if (!(Number(site.collectedAmount) > 0)) patch.collectedAmount = r.supplyTotal;
+      if (Object.keys(patch).length) await updateSite({ id: site.id, ...patch });
       return true;
     } catch (err) {
       showToast(`${site.siteName}: ${err.message || '견적서를 읽지 못했습니다'}`);
@@ -195,182 +228,209 @@ export default function CommissionSection() {
     }
   };
 
-  // 기준금액이 비어 있고 견적서가 있는 현장만 순서대로 읽어서 채움
-  const readable = list.filter(s => (s.commissionBase === '' || s.commissionBase == null) && getImageList(s, 'quote').length > 0);
+  // 기준금액이나 수금액이 비어 있고 견적서가 있는 현장
+  const readable = list.filter(s =>
+    (isEmpty(s.commissionBase) || !(Number(s.collectedAmount) > 0)) && getImageList(s, 'quote').length > 0);
   const readAllMissing = async () => {
     if (!readable.length || bulk) return;
     setBulk({ done: 0, total: readable.length });
     let ok = 0;
     for (let i = 0; i < readable.length; i++) {
-      if (await readOne(readable[i])) ok += 1;
+      if (await readOne(readable[i], true)) ok += 1;
       setBulk({ done: i + 1, total: readable.length });
     }
     setBulk(null);
-    showToast(`견적서 ${ok}개를 읽어 기준금액을 채웠습니다`);
+    showToast(`견적서 ${ok}개를 읽어 빈 금액을 채웠습니다`);
   };
 
-  const navBtn = { fontSize: 20, fontWeight: 700, color: 'var(--text-2)', padding: '4px 8px', background: 'none' };
   const insuranceMissing = !(Number(salary.insurance) > 0);
+  const warnings = [
+    totals.missingBase > 0 && `기준금액 없는 현장 ${totals.missingBase}건 · 수수료 0원으로 계산`,
+    totals.missingOwner > 0 && `업체구분 미지정 ${totals.missingOwner}곳 · 회사 ${salary.companyRate}%로 계산`,
+    insuranceMissing && '설정(⚙)에서 4대보험 공제액을 입력하세요',
+  ].filter(Boolean);
+
+  const rateOf = (o) => (o === '본인' ? salary.ownRate : salary.companyRate);
+  const cell = { ...NUM, fontSize: 14, fontWeight: 700, color: 'var(--text-1)', textAlign: 'right', padding: '9px 0', whiteSpace: 'nowrap' };
+  const headCell = { fontSize: 12, fontWeight: 700, textAlign: 'right', padding: '0 0 6px' };
+  const rowLabel = { fontSize: 13, fontWeight: 600, color: 'var(--text-2)', padding: '9px 0' };
 
   return (
-    <div style={{ padding: '0 16px 20px' }}>
-      <div style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', padding: '14px 16px' }}>
+    <div style={{ padding: '0 16px 24px' }}>
+      <div style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', padding: '16px 16px 6px' }}>
         {/* 헤더 */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-1)' }}>영업수수료</div>
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <button style={navBtn} onClick={() => goPay(-1)} aria-label="이전 달">&lt;</button>
-            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)' }}>{pay.year}년 {pay.month}월 5일</span>
-            <button style={navBtn} onClick={() => goPay(1)} aria-label="다음 달">&gt;</button>
-            <button onClick={() => setShowSettings(true)} aria-label="월급 설정" style={{ fontSize: 18, padding: '4px 2px 4px 6px', background: 'none', color: 'var(--text-3)' }}>⚙</button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-1)' }}>영업수수료</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <button className="cal-icon-btn" style={{ width: 32, height: 32 }} onClick={() => goPay(-1)} aria-label="이전 달 월급"><Chevron dir={-1} /></button>
+            <div style={{ ...NUM, textAlign: 'center', minWidth: 58 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-3)', lineHeight: 1.2 }}>{pay.year}</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-1)', lineHeight: 1.3 }}>{pay.month}월 5일</div>
+            </div>
+            <button className="cal-icon-btn" style={{ width: 32, height: 32 }} onClick={() => goPay(1)} aria-label="다음 달 월급"><Chevron dir={1} /></button>
+            <button className="cal-icon-btn" style={{ width: 32, height: 32, marginLeft: 2 }} onClick={() => setShowSettings(true)} aria-label="월급 설정">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
           </div>
         </div>
-        <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 2 }}>
+
+        <div style={{ ...NUM, fontSize: 12, color: 'var(--text-3)', marginTop: 6 }}>
           {shortDate(start)} ~ {shortDate(end)} 시공 현장 {list.length}건
         </div>
 
         {/* 요약 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-          <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-3)' }}>총 영업수수료</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--primary)', marginTop: 2 }}>{won(totals.commission)}</div>
+          <div style={{ background: 'var(--primary-light)', borderRadius: 12, padding: '12px 14px' }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary)' }}>총 영업수수료</div>
+            <div style={{ ...NUM, fontSize: 20, fontWeight: 800, color: 'var(--primary)', marginTop: 4, letterSpacing: '-0.3px' }}>{won(totals.commission)}</div>
           </div>
-          <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }}>
+          <div style={{ background: 'var(--bg)', borderRadius: 12, padding: '12px 14px' }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-3)' }}>이번 달 총 수령</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-1)', marginTop: 2 }}>{won(pb.total)}</div>
+            <div style={{ ...NUM, fontSize: 20, fontWeight: 800, color: 'var(--text-1)', marginTop: 4, letterSpacing: '-0.3px' }}>{won(pb.total)}</div>
           </div>
         </div>
 
-        {(totals.missingBase > 0 || totals.missingOwner > 0 || insuranceMissing) && (
-          <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 8, lineHeight: 1.5 }}>
-            {totals.missingBase > 0 && <div>· 기준금액 없는 현장 {totals.missingBase}건 (수수료 0원으로 계산)</div>}
-            {totals.missingOwner > 0 && <div>· 업체구분 미지정 {totals.missingOwner}곳 (회사 {salary.companyRate}%로 계산)</div>}
-            {insuranceMissing && <div>· ⚙ 설정에서 4대보험 공제액을 입력하세요</div>}
+        {warnings.length > 0 && (
+          <div style={{ marginTop: 10, background: 'var(--red-light)', borderRadius: 10, padding: '8px 12px' }}>
+            {warnings.map(w => (
+              <div key={w} style={{ fontSize: 12, fontWeight: 500, color: 'var(--red)', lineHeight: 1.6 }}>· {w}</div>
+            ))}
           </div>
+        )}
+
+        {open && (
+          <>
+            {/* 수수료 계산 — 회사 / 본인 */}
+            <SubTitle>수수료 계산</SubTitle>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 16, borderBottom: '1px solid var(--border)' }}>
+              <div />
+              {OWNER_OPTIONS.map(o => (
+                <div key={o} style={{ ...headCell, color: OWNER_STYLE[o].color }}>{o} {rateOf(o)}% · {totals[o].n}건</div>
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 16 }}>
+              <div style={rowLabel}>견적 합계<div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>양중비·철거 포함</div></div>
+              {OWNER_OPTIONS.map(o => <div key={o} style={cell}>{won(totals[o].gross)}</div>)}
+              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)' }}>기준금액<div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>양중비·철거 제외</div></div>
+              {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)' }}>{won(totals[o].base)}</div>)}
+              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)', color: 'var(--text-1)', fontWeight: 700 }}>수수료</div>
+              {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)', color: 'var(--primary)' }}>{won(totals[o].fee)}</div>)}
+            </div>
+
+            {/* 월급 내역 */}
+            <SubTitle>월급 내역</SubTitle>
+            <Row
+              label="통장 입금"
+              sub={`${won(salary.reportedSalary)} − 4대보험 ${won(salary.insurance)}\n기본급 ${won(salary.baseSalary)} + 현금 ${won(salary.cashBonus)} + 수수료 ${won(pb.commissionInDeposit)} 포함`}
+              value={won(pb.deposit)}
+            />
+            <Row
+              label="따로 받을 수수료"
+              sub={`총수수료 − 통장에 포함된 수수료 ${won(pb.commissionInDeposit)}`}
+              value={won(pb.extraCommission)}
+              color={pb.extraCommission < 0 ? 'var(--red)' : undefined}
+            />
+            <div style={{ borderTop: '1px solid var(--border)', marginTop: 4 }}>
+              <Row label="이번 달 총 수령" value={won(pb.total)} strong />
+            </div>
+
+            {/* 업체별 */}
+            <SubTitle
+              right={readable.length > 0 && (
+                <button
+                  onClick={readAllMissing}
+                  disabled={!!bulk}
+                  style={{ fontSize: 12, fontWeight: 700, height: 30, padding: '0 10px', borderRadius: 8, background: 'var(--primary-light)', color: 'var(--primary)', opacity: bulk ? 0.6 : 1 }}
+                >
+                  {bulk ? `읽는 중 ${bulk.done}/${bulk.total}` : `빈 금액 견적서로 채우기 (${readable.length})`}
+                </button>
+              )}
+            >
+              업체별
+            </SubTitle>
+            {list.length === 0 && (
+              <div style={{ fontSize: 13, color: 'var(--text-3)', padding: '16px 0', textAlign: 'center' }}>이 기간에 시공한 현장이 없습니다</div>
+            )}
+            {groups.map(g => {
+              const owner = g.company?.owner || '';
+              const groupFee = g.sites.reduce((sum, x) => sum + siteCommission(x, owner, salary), 0);
+              return (
+                <div key={g.name} style={{ marginBottom: 8, background: 'var(--bg)', borderRadius: 12, padding: '12px 12px 4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
+                      <div style={{ ...NUM, fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{g.sites.length}건 · 수수료 {won(groupFee)}</div>
+                    </div>
+                    {g.company ? (
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                        {OWNER_OPTIONS.map(o => {
+                          const active = owner === o;
+                          const st = OWNER_STYLE[o];
+                          return (
+                            <button
+                              key={o}
+                              onClick={() => { if (!active) updateCompany({ id: g.company.id, owner: o }); }}
+                              aria-pressed={active}
+                              style={{
+                                fontSize: 12, fontWeight: 700, height: 30, padding: '0 10px', borderRadius: 8,
+                                background: active ? st.bg : 'var(--surface)', color: active ? st.color : 'var(--text-3)',
+                                border: `1.5px solid ${active ? st.color : 'var(--border)'}`,
+                                transitionProperty: 'background-color, color, border-color', transitionDuration: '150ms',
+                              }}
+                            >
+                              {o} {rateOf(o)}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: 12, color: 'var(--text-3)' }}>업체 없음</span>
+                    )}
+                  </div>
+                  {g.sites.map(s => {
+                    const reading = readingIds.has(s.id);
+                    const hasQuote = getImageList(s, 'quote').length > 0;
+                    return (
+                      <div key={s.id} style={{ padding: '10px 0 6px', marginTop: 10, borderTop: '1px solid var(--border)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                          <div style={{ minWidth: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.siteName}</div>
+                          <div style={{ ...NUM, fontSize: 14, fontWeight: 700, color: 'var(--text-1)', flexShrink: 0 }}>{won(siteCommission(s, owner, salary))}</div>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>시공 {fmtDate(s.constructDate)}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, marginTop: 2 }}>
+                          <AmountEditor label="견적" value={s.collectedAmount} emptyText="없음" onSave={n => updateSite({ id: s.id, collectedAmount: n })} />
+                          <AmountEditor label="기준" value={s.commissionBase} onSave={n => updateSite({ id: s.id, commissionBase: n })} />
+                          {hasQuote && (
+                            <button
+                              onClick={() => readOne(s, false)}
+                              disabled={reading || !!bulk}
+                              aria-label="견적서에서 다시 읽기"
+                              style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, height: 30, padding: '0 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)', opacity: (reading || bulk) ? 0.5 : 1 }}
+                            >
+                              {reading ? '읽는 중' : '다시 읽기'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </>
         )}
 
         <button
           onClick={() => setOpen(o => !o)}
-          style={{ width: '100%', marginTop: 10, padding: '8px 0', fontSize: 13, fontWeight: 600, color: 'var(--text-2)', background: 'none' }}
+          aria-expanded={open}
+          style={{ width: '100%', height: 44, marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--text-3)', background: 'none' }}
         >
-          {open ? '접기 ▲' : '자세히 보기 ▼'}
+          {open ? '접기' : '자세히 보기'}
+          <span style={{ display: 'inline-flex', transform: `rotate(${open ? -90 : 90}deg)`, transitionProperty: 'transform', transitionDuration: '150ms' }}><Chevron dir={1} /></span>
         </button>
-
-        {open && (
-          <>
-            {/* 월급 내역 */}
-            <div style={{ borderTop: '1.5px solid var(--border)', paddingTop: 8, marginTop: 4 }}>
-              {OWNER_OPTIONS.map(o => (
-                <Row
-                  key={o}
-                  label={`${o} 업체 현장 ${totals[o].n}건 × ${o === '본인' ? salary.ownRate : salary.companyRate}%`}
-                  sub={`기준금액 합계 ${won(totals[o].base)}`}
-                  value={won(totals[o].fee)}
-                />
-              ))}
-              <Row label="총 영업수수료" value={won(totals.commission)} strong color="var(--primary)" />
-            </div>
-            <div style={{ borderTop: '1.5px solid var(--border)', paddingTop: 8, marginTop: 8 }}>
-              <Row
-                label="통장 입금"
-                sub={`${won(salary.reportedSalary)} − 4대보험 ${won(salary.insurance)} · 기본급 ${won(salary.baseSalary)} + 현금 ${won(salary.cashBonus)} + 수수료 ${won(pb.commissionInDeposit)} 포함`}
-                value={won(pb.deposit)}
-              />
-              <Row
-                label="따로 받을 수수료"
-                sub={`총수수료 − 통장에 포함된 수수료 ${won(pb.commissionInDeposit)}`}
-                value={won(pb.extraCommission)}
-                color={pb.extraCommission < 0 ? 'var(--red)' : undefined}
-              />
-              <Row label="이번 달 총 수령" value={won(pb.total)} strong />
-            </div>
-
-            {/* 현장 목록 */}
-            <div style={{ borderTop: '1.5px solid var(--border)', paddingTop: 10, marginTop: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)' }}>업체별 수수료</div>
-                {readable.length > 0 && (
-                  <button
-                    onClick={readAllMissing}
-                    disabled={!!bulk}
-                    style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: 'var(--primary-light)', color: 'var(--primary)', opacity: bulk ? 0.6 : 1 }}
-                  >
-                    {bulk ? `읽는 중 ${bulk.done}/${bulk.total}` : `견적서 읽기 (${readable.length}건)`}
-                  </button>
-                )}
-              </div>
-              {list.length === 0 && (
-                <div style={{ fontSize: 13, color: 'var(--text-3)', padding: '12px 0', textAlign: 'center' }}>이 기간에 시공한 현장이 없습니다</div>
-              )}
-              {groups.map(g => {
-                const owner = g.company?.owner || '';
-                const groupFee = g.sites.reduce((sum, x) => sum + siteCommission(x, owner, salary), 0);
-                return (
-                  <div key={g.name} style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }}>
-                    {/* 업체 + 업체구분 (그 업체의 모든 현장에 적용) */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 1 }}>{g.sites.length}건 · {won(groupFee)}</div>
-                      </div>
-                      {g.company ? (
-                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                          {OWNER_OPTIONS.map(o => {
-                            const active = owner === o;
-                            const st = OWNER_STYLE[o];
-                            return (
-                              <button
-                                key={o}
-                                onClick={() => { if (!active) updateCompany({ id: g.company.id, owner: o }); }}
-                                style={{
-                                  fontSize: 12, fontWeight: 700, padding: '5px 10px', borderRadius: 6,
-                                  background: active ? st.bg : 'var(--surface)', color: active ? st.color : 'var(--text-3)',
-                                  border: `1.5px solid ${active ? st.color : 'var(--border)'}`,
-                                }}
-                              >
-                                {o} {o === '본인' ? salary.ownRate : salary.companyRate}%
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <span style={{ fontSize: 12, color: 'var(--text-3)' }}>업체 없음</span>
-                      )}
-                    </div>
-                    {g.sites.map(s => {
-                      const reading = readingIds.has(s.id);
-                      const hasQuote = getImageList(s, 'quote').length > 0;
-                      return (
-                        <div key={s.id} style={{ padding: '8px 0 0', marginTop: 8, borderTop: '1px solid var(--border)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.siteName}</div>
-                              <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 1 }}>시공 {fmtDate(s.constructDate)}</div>
-                            </div>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-1)', flexShrink: 0 }}>{won(siteCommission(s, owner, salary))}</div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-                            <BaseAmountEditor value={s.commissionBase} onSave={n => updateSite({ id: s.id, commissionBase: n })} />
-                            {hasQuote && (
-                              <button
-                                onClick={() => readOne(s)}
-                                disabled={reading || !!bulk}
-                                aria-label="견적서에서 다시 읽기"
-                                style={{ fontSize: 12, fontWeight: 700, padding: '4px 8px', borderRadius: 6, background: 'var(--surface)', color: 'var(--text-2)', opacity: (reading || bulk) ? 0.5 : 1 }}
-                              >
-                                {reading ? '읽는 중' : '읽기'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
       </div>
 
       {showSettings && (

@@ -1170,3 +1170,11 @@ select.form-input {
   --as-bg: rgba(239, 68, 68, 0.06); --as-border: rgba(239, 68, 68, 0.28);
   --as-date: #8DB4FF; --as-time: #C4B5FD;
 }
+
+/* 수금현황 요약 카드 */
+.collect-card {
+  transition-property: transform, background-color, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.collect-card:active { transform: scale(0.97); }

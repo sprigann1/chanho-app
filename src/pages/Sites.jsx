@@ -10,7 +10,7 @@ import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, ge
 import { readQuoteAmount } from '../utils/readQuote';
 
 // ─── Status config ────────────────────────────────────────────────────────────
-export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료'];
+export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료', 'AS완료'];
 
 // 기존 데이터에 남아있는 상태값(예: 실측완료)도 선택지에 표시해 값이 바뀌지 않도록 함
 export function statusOptionsFor(current) {
@@ -23,6 +23,7 @@ export const STATUS_STYLE = {
   '시공예정': { bg: '#FFF7ED', color: '#FB923C' },
   '시공완료': { bg: '#CCFBF1', color: '#0D9488' },
   '수금완료': { bg: '#FEF3C7', color: '#D97706' },
+  'AS완료':   { bg: '#DCFCE7', color: '#16A34A' },
   // legacy (old data)
   '실측완료': { bg: '#E0F2FE', color: '#0EA5E9' },
   '수금예정': { bg: '#FEF2F2', color: '#F87171' },
@@ -45,7 +46,7 @@ export function StatusBadge({ status, style }) {
 }
 
 export function isCompletedSite(site) {
-  return site.status === '수금완료' || site.status === '완료';
+  return site.status === '수금완료' || site.status === '완료' || site.status === 'AS완료';
 }
 
 function formatAmount(n) {
@@ -510,7 +511,12 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     setReadInfo(null);
     try {
       const r = await readQuoteAmount(urls);
-      setForm(p => ({ ...p, commissionBase: r.commissionBase }));
+      setForm(p => ({
+        ...p,
+        commissionBase: r.commissionBase,
+        // 수금액이 비어 있을 때만 견적 합계(양중비·철거 포함, 부가세 제외)를 채움
+        collectedAmount: Number(p.collectedAmount) > 0 ? p.collectedAmount : r.supplyTotal,
+      }));
       setReadInfo({
         ok: true,
         text: `공급가 ${r.supplyTotal.toLocaleString()}원${r.ladderAmount ? ` − 양중비 ${r.ladderAmount.toLocaleString()}원` : ''}${r.demolitionAmount ? ` − 철거 ${r.demolitionAmount.toLocaleString()}원` : ''} = ${r.commissionBase.toLocaleString()}원`,
@@ -561,7 +567,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     if (!autoRead || uploading > 0) return;
     setAutoRead(false);
     const cur = form.commissionBase;
-    if (cur === '' || cur == null) readCommissionBase();
+    if (cur === '' || cur == null || !(Number(form.collectedAmount) > 0)) readCommissionBase();
   }, [autoRead, uploading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeImage = (kind, idx) => {
@@ -639,7 +645,10 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               <ChipGroup
                 options={statusOptions}
                 value={form.status}
-                onChange={v => set('status', v || form.status)}
+                onChange={v => {
+                  const next = v || form.status;
+                  setForm(p => ({ ...p, status: next, ...(next === AS_DONE && p.asContent?.trim() ? { asStatus: AS_DONE } : {}) }));
+                }}
                 styleFor={s => STATUS_STYLE[s] || { bg: 'var(--primary-light)', color: 'var(--primary)' }}
               />
             </div>
@@ -669,15 +678,9 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               <label className="form-label">시공일</label>
               <ScheduleField date={form.constructDate} time={form.constructTime} onDateChange={v => set('constructDate', v)} onTimeChange={v => set('constructTime', v)} />
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">계약금액 (원)</label>
-                <input className="form-input" type="number" value={form.contractAmount} onChange={e => set('contractAmount', e.target.value)} placeholder="0" />
-              </div>
-              <div className="form-group">
-                <label className="form-label">수금액 (원)</label>
-                <input className="form-input" type="number" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder="0" />
-              </div>
+            <div className="form-group">
+              <label className="form-label">수금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 견적서를 올리면 자동 입력</span></label>
+              <input className="form-input" type="number" inputMode="numeric" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder={reading ? '견적서 읽는 중...' : '0'} />
             </div>
             {/* 메모는 AS 내용으로 대체됨 — 기존 메모가 있는 현장만 계속 수정할 수 있게 표시 */}
             {site?.memo && (
