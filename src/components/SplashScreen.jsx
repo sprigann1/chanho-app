@@ -32,7 +32,7 @@ export default function SplashScreen({ onRemove }) {
       onTransitionEnd={handleTransitionEnd}
     >
       <img
-        src="/splash-logo.png?v=3"
+        src="/splash-logo.png?v=5"
         onLoad={() => setLoaded(true)}
         alt="보운창호"
         style={{
@@ -40,7 +40,7 @@ export default function SplashScreen({ onRemove }) {
           height: 148,
           objectFit: 'contain',
           display: 'block',
-          filter: 'drop-shadow(0 12px 24px rgba(15, 94, 78, 0.22))',
+          filter: 'drop-shadow(0 12px 24px rgba(7, 95, 140, 0.22))',
           opacity: loaded ? 1 : 0,
           transform: loaded ? 'scale(1)' : 'scale(0.94)',
           transition: 'opacity 0.35s ease-out, transform 0.35s ease-out',
