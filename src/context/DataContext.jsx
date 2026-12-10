@@ -4,6 +4,12 @@ import {
 } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
 import { db, storage } from '../firebase';
+import { DEFAULT_SALARY } from '../utils/siteFields';
+
+const SALARY_KEY = 'salary_settings';
+function readSalaryCache() {
+  try { return { ...DEFAULT_SALARY, ...(JSON.parse(localStorage.getItem(SALARY_KEY)) || {}) }; } catch { return { ...DEFAULT_SALARY }; }
+}
 
 const DataContext = createContext(null);
 
@@ -21,6 +27,7 @@ export function DataProvider({ children }) {
   const [companies, setCompanies] = useState([]);
   const [todos, setTodos]         = useState([]);
   const [notes, setNotes]         = useState([]);
+  const [salary, setSalary]       = useState(readSalaryCache);
   const [loading, setLoading]     = useState(true);
   const [toast, setToast]         = useState(null);
 
@@ -98,6 +105,33 @@ export function DataProvider({ children }) {
     );
     return () => unsub();
   }, []);
+
+  // 월급 설정 (settings/salary 문서) — 휴대폰 저장본도 같이 유지
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'salary'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const next = { ...DEFAULT_SALARY, ...snap.data() };
+        setSalary(next);
+        try { localStorage.setItem(SALARY_KEY, JSON.stringify(next)); } catch {}
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, []);
+
+  const saveSalary = useCallback(async (data) => {
+    const next = { ...salary, ...data };
+    setSalary(next);
+    try { localStorage.setItem(SALARY_KEY, JSON.stringify(next)); } catch {}
+    try {
+      await setDoc(doc(db, 'settings', 'salary'), data, { merge: true });
+      showToast('월급 설정이 저장되었습니다');
+    } catch {
+      showToast('이 기기에만 저장되었습니다');
+    }
+  }, [salary, showToast]);
 
   // ─── Companies CRUD ────────────────────────────────────────────────────────
   const addCompany = useCallback(async (data) => {
@@ -263,6 +297,7 @@ export function DataProvider({ children }) {
       addCompany, updateCompany, deleteCompany,
       addTodo, toggleTodo, editTodo, deleteTodo,
       addNote, editNote, deleteNote,
+      salary, saveSalary,
     }}>
       {children}
     </DataContext.Provider>

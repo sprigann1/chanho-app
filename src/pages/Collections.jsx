@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate } from '../utils/date';
+import CommissionSection from '../components/CommissionSection';
 
 function formatAmount(n) {
   const num = Number(n) || 0;
@@ -152,7 +153,9 @@ export default function Collections() {
   });
 
   const handleUpdateAmount = (site, val) => {
-    updateSite({ ...site, collectedAmount: val });
+    // 바꾼 칸만 저장 (현장 전체를 덮어쓰지 않음)
+    if ((Number(site.collectedAmount) || 0) === val) return;
+    updateSite({ id: site.id, collectedAmount: val });
   };
 
   const navBtn = {
@@ -194,6 +197,9 @@ export default function Collections() {
           );
         })}
       </div>
+
+      {/* 영업수수료 */}
+      <CommissionSection />
 
       {/* 달별 탐색 + 목록 */}
       <div style={{ padding: '0 16px' }}>

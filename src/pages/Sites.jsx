@@ -6,7 +6,8 @@ import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import SwipeableItem from '../components/SwipeableItem';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
-import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
+import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE, OWNER_OPTIONS, OWNER_STYLE } from '../utils/siteFields';
+import { readQuoteAmount } from '../utils/readQuote';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료'];
@@ -475,6 +476,8 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     asDate: site.asDate || '',
     asTime: site.asTime || '09:00',
     asStatus: site.asStatus || '',
+    siteOwner: site.siteOwner || '',
+    commissionBase: site.commissionBase ?? '',
     measureImageUrls: getImageList(site, 'measure'),
     quoteImageUrls: getImageList(site, 'quote'),
   } : {
@@ -485,6 +488,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     contractAmount: '', collectedAmount: '',
     status: defaultStatus, asContent: '', asDate: '', asTime: '09:00', asStatus: '',
     sachumStatus: '', constructTeam: '',
+    siteOwner: '', commissionBase: '',
     measureImageUrls: [], quoteImageUrls: [],
   });
   // 처음 열었을 때의 값 — 저장 시 실제로 바뀐 항목만 골라내는 기준
@@ -493,6 +497,31 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState('');
   const [viewer, setViewer] = useState(null);
+  const [reading, setReading] = useState(false);
+  const [readInfo, setReadInfo] = useState(null); // { ok, text }
+  const formRef = useRef(form);
+  formRef.current = form;
+  const [autoRead, setAutoRead] = useState(false);
+
+  // 견적서에서 수수료 기준금액 읽기 (부가세 제외 − 양중비 − 철거)
+  const readCommissionBase = async () => {
+    const urls = formRef.current.quoteImageUrls;
+    if (!urls?.length) return;
+    setReading(true);
+    setReadInfo(null);
+    try {
+      const r = await readQuoteAmount(urls);
+      setForm(p => ({ ...p, commissionBase: r.commissionBase }));
+      setReadInfo({
+        ok: true,
+        text: `공급가 ${r.supplyTotal.toLocaleString()}원${r.ladderAmount ? ` − 양중비 ${r.ladderAmount.toLocaleString()}원` : ''}${r.demolitionAmount ? ` − 철거 ${r.demolitionAmount.toLocaleString()}원` : ''} = ${r.commissionBase.toLocaleString()}원`,
+      });
+    } catch (err) {
+      setReadInfo({ ok: false, text: err.message || '견적서를 읽지 못했습니다' });
+    } finally {
+      setReading(false);
+    }
+  };
   const statusOptions = statusOptionsFor(site?.status);
 
   const openViewer = (url) => {
@@ -524,7 +553,17 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     } finally {
       setUploading(n => n - 1);
     }
+    // 견적서를 올렸고 기준금액이 비어 있으면 자동으로 읽어서 채움
+    if (kind === 'quote' && files.length > failed) setAutoRead(true);
   };
+
+  // 업로드가 화면에 반영된 뒤(최신 견적서 목록으로) 자동 읽기
+  useEffect(() => {
+    if (!autoRead || uploading > 0) return;
+    setAutoRead(false);
+    const cur = form.commissionBase;
+    if (cur === '' || cur == null) readCommissionBase();
+  }, [autoRead, uploading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeImage = (kind, idx) => {
     setForm(p => ({ ...p, [`${kind}ImageUrls`]: p[`${kind}ImageUrls`].filter((_, i) => i !== idx) }));
@@ -532,7 +571,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (uploading > 0) return;
+    if (uploading > 0 || reading) return;
     if (!form.companyName) return alert('업체를 선택하세요');
     if (!form.siteName.trim()) return alert('현장명을 입력하세요');
     const buildPayload = (f) => ({
@@ -542,6 +581,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
       // 기존 단일 필드도 첫 번째 이미지로 유지 (다른 화면 호환)
       measureImageUrl: f.measureImageUrls[0] || '',
       quoteImageUrl: f.quoteImageUrls[0] || '',
+      commissionBase: f.commissionBase === '' || f.commissionBase == null ? '' : Number(f.commissionBase) || 0,
     });
     const payload = buildPayload(form);
     if (!site) {
@@ -623,6 +663,16 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               />
             </div>
             <div className="form-group">
+              <label className="form-label">현장구분</label>
+              <ChipGroup
+                options={OWNER_OPTIONS}
+                columns={2}
+                value={form.siteOwner}
+                onChange={v => set('siteOwner', v)}
+                styleFor={o => OWNER_STYLE[o]}
+              />
+            </div>
+            <div className="form-group">
               <label className="form-label">실측일</label>
               <ScheduleField date={form.measureDate} time={form.measureTime} onDateChange={v => set('measureDate', v)} onTimeChange={v => set('measureTime', v)} />
             </div>
@@ -663,6 +713,31 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               onView={openViewer}
               isUploading={uploading > 0}
             />
+            <div className="form-group">
+              <label className="form-label">수수료 기준금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 부가세·양중비·철거 제외</span></label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  className="form-input"
+                  type="number"
+                  value={form.commissionBase}
+                  onChange={e => set('commissionBase', e.target.value)}
+                  placeholder={reading ? '견적서 읽는 중...' : '0'}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={readCommissionBase}
+                  disabled={reading || uploading > 0 || form.quoteImageUrls.length === 0}
+                  style={{ flexShrink: 0, padding: '0 12px', fontSize: 13, opacity: (reading || form.quoteImageUrls.length === 0) ? 0.5 : 1 }}
+                >
+                  {reading ? '읽는 중...' : '견적서에서 읽기'}
+                </button>
+              </div>
+              {readInfo && (
+                <div style={{ fontSize: 12, marginTop: 6, color: readInfo.ok ? 'var(--text-2)' : 'var(--red)' }}>{readInfo.text}</div>
+              )}
+            </div>
             {uploadError && (
               <div style={{ fontSize: 13, color: 'var(--red)', marginTop: -8 }}>{uploadError}</div>
             )}
@@ -672,10 +747,10 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
             <button
               type="submit"
               className="btn btn-primary"
-              style={{ flex: 2, opacity: uploading > 0 ? 0.6 : 1 }}
-              disabled={uploading > 0}
+              style={{ flex: 2, opacity: (uploading > 0 || reading) ? 0.6 : 1 }}
+              disabled={uploading > 0 || reading}
             >
-              {uploading > 0 ? '업로드 중...' : '저장'}
+              {uploading > 0 ? '업로드 중...' : reading ? '견적서 읽는 중...' : '저장'}
             </button>
           </div>
         </form>
