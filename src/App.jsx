@@ -3,6 +3,7 @@ import { HashRouter, useLocation } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { DataProvider, useData } from './context/DataContext';
 import Navigation from './components/Navigation';
+import UpdateBanner from './components/UpdateBanner';
 import Dashboard from './pages/Dashboard';
 import Sites from './pages/Sites';
 import Todos from './pages/Todos';
@@ -55,6 +56,7 @@ function AppContent() {
           ))}
         </div>
         <Navigation />
+        <UpdateBanner />
         {toast && <div className="toast">{toast}</div>}
       </div>
     </>

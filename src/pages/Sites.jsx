@@ -487,6 +487,8 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     sachumStatus: '', constructTeam: '',
     measureImageUrls: [], quoteImageUrls: [],
   });
+  // 처음 열었을 때의 값 — 저장 시 실제로 바뀐 항목만 골라내는 기준
+  const initialFormRef = useRef(form);
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState('');
@@ -533,16 +535,29 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
     if (uploading > 0) return;
     if (!form.companyName) return alert('업체를 선택하세요');
     if (!form.siteName.trim()) return alert('현장명을 입력하세요');
-    const payload = {
-      ...form,
-      contractAmount: Number(form.contractAmount) || 0,
-      collectedAmount: Number(form.collectedAmount) || 0,
+    const buildPayload = (f) => ({
+      ...f,
+      contractAmount: Number(f.contractAmount) || 0,
+      collectedAmount: Number(f.collectedAmount) || 0,
       // 기존 단일 필드도 첫 번째 이미지로 유지 (다른 화면 호환)
-      measureImageUrl: form.measureImageUrls[0] || '',
-      quoteImageUrl: form.quoteImageUrls[0] || '',
-    };
-    if (!site) payload._siteId = siteIdRef.current;
-    onSave(payload);
+      measureImageUrl: f.measureImageUrls[0] || '',
+      quoteImageUrl: f.quoteImageUrls[0] || '',
+    });
+    const payload = buildPayload(form);
+    if (!site) {
+      payload._siteId = siteIdRef.current;
+      onSave(payload);
+      return;
+    }
+    // 수정: 실제로 바꾼 항목만 저장 → 다른 기기에서 바꾼 값이나 화면에 늦게 반영된 값을 덮어쓰지 않음
+    const before = buildPayload(initialFormRef.current);
+    const changed = {};
+    Object.keys(payload).forEach(k => {
+      if (k === 'id') return;
+      if (JSON.stringify(payload[k]) !== JSON.stringify(before[k])) changed[k] = payload[k];
+    });
+    if (Object.keys(changed).length === 0) { onClose(); return; }
+    onSave(changed);
   };
 
   return (
