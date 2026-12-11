@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import {
   collection, doc, onSnapshot, addDoc, setDoc, deleteDoc, query, orderBy, writeBatch,
+  getDocs, where,
 } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
 import { db, storage } from '../firebase';
@@ -33,6 +34,8 @@ export function DataProvider({ children }) {
 
   const toastTimer = useRef(null);
   const readySet = useRef(new Set());
+  const companiesRef = useRef([]);
+  companiesRef.current = companies;
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -141,11 +144,45 @@ export function DataProvider({ children }) {
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
 
+  // 현장(sites)과 할 일(todos)은 업체를 이름(companyName)으로 연결한다.
+  // 그래서 업체명을 바꿀 때는 같은 이름을 가진 현장·할 일도 한 번에 같이 바꿔야 연결이 끊기지 않는다.
   const updateCompany = useCallback(async (data) => {
     const { id, ...rest } = data;
+    const oldName = companiesRef.current.find(c => c.id === id)?.name;
+    const newName = typeof rest.name === 'string' ? rest.name.trim() : undefined;
+    if (newName !== undefined) rest.name = newName;
+    const renaming = !!oldName && !!newName && newName !== oldName;
+
+    if (renaming && companiesRef.current.some(c => c.id !== id && c.name === newName)) {
+      showToast(`'${newName}' 업체가 이미 있습니다`);
+      return;
+    }
+
     try {
-      await setDoc(doc(db, 'companies', id), rest, { merge: true });
-      showToast('업체 정보가 수정되었습니다');
+      if (!renaming) {
+        await setDoc(doc(db, 'companies', id), rest, { merge: true });
+        showToast('업체 정보가 수정되었습니다');
+        return;
+      }
+
+      const [siteSnap, todoSnap] = await Promise.all([
+        getDocs(query(collection(db, 'sites'), where('companyName', '==', oldName))),
+        getDocs(query(collection(db, 'todos'), where('companyName', '==', oldName))),
+      ]);
+      const linked = [...siteSnap.docs, ...todoSnap.docs];
+
+      // 한 번에 쓸 수 있는 개수(500) 안에서 나눠 쓴다. 업체 문서는 마지막 묶음에 넣어
+      // 중간에 실패해도 업체명이 먼저 바뀌어 현장이 떨어져 나가는 일이 없게 한다.
+      const CHUNK = 400;
+      for (let i = 0; i < linked.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        linked.slice(i, i + CHUNK).forEach(d => batch.update(d.ref, { companyName: newName }));
+        if (i + CHUNK >= linked.length) batch.set(doc(db, 'companies', id), rest, { merge: true });
+        await batch.commit();
+      }
+      if (linked.length === 0) await setDoc(doc(db, 'companies', id), rest, { merge: true });
+
+      showToast(`업체명이 바뀌었습니다 (현장 ${siteSnap.size}곳 · 할 일 ${todoSnap.size}개 함께 변경)`);
     } catch { showToast('오류가 발생했습니다'); }
   }, [showToast]);
 
