@@ -504,7 +504,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
   formRef.current = form;
   const [autoRead, setAutoRead] = useState(false);
 
-  // 견적서에서 커미션 기준금액 읽기 (부가세 제외 − 양중비 − 철거)
+  // 견적서에서 커미션 기준금액 읽기 (부가세 제외 − 인상비·양중비·철거비·사다리·사춤)
   const readCommissionBase = async () => {
     const urls = formRef.current.quoteImageUrls;
     if (!urls?.length) return;
@@ -515,12 +515,12 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
       setForm(p => ({
         ...p,
         commissionBase: r.commissionBase,
-        // 수금액이 비어 있을 때만 견적 합계(양중비·철거 포함, 부가세 제외)를 채움
+        // 수금액이 비어 있을 때만 견적 합계(부가세 제외)를 채움
         collectedAmount: Number(p.collectedAmount) > 0 ? p.collectedAmount : r.supplyTotal,
       }));
       setReadInfo({
         ok: true,
-        text: `공급가 ${r.supplyTotal.toLocaleString()}원${r.ladderAmount ? ` − 양중비 ${r.ladderAmount.toLocaleString()}원` : ''}${r.demolitionAmount ? ` − 철거 ${r.demolitionAmount.toLocaleString()}원` : ''} = ${r.commissionBase.toLocaleString()}원`,
+        text: `공급가 ${r.supplyTotal.toLocaleString()}원${(r.excludedItems || []).map(it => ` − ${it.name} ${it.amount.toLocaleString()}원`).join('')} = ${r.commissionBase.toLocaleString()}원`,
       });
     } catch (err) {
       setReadInfo({ ok: false, text: err.message || '견적서를 읽지 못했습니다' });
@@ -697,7 +697,7 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               <input className="form-input" type="number" inputMode="numeric" value={form.collectedAmount} onChange={e => set('collectedAmount', e.target.value)} placeholder={reading ? '견적서 읽는 중...' : '0'} />
             </div>
             <div className="form-group">
-              <label className="form-label">기준금액 (원) <span style={{ fontWeight: 500, color: 'var(--text-3)' }}>· 부가세·양중비·철거 제외</span></label>
+              <label className="form-label">기준금액 (원)</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   className="form-input"

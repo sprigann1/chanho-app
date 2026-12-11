@@ -1,20 +1,21 @@
 // 견적서(엑셀 캡처 이미지)에서 수수료 기준금액을 읽는 서버 기능 (Vercel Function)
-// 기준금액 = 부가세 제외 합계(공급가) − 양중비(사다리) − 철거
+// 기준금액 = 부가세 제외 합계(공급가) − 인상비·양중비·철거비·사다리·사춤
 // OpenAI 키는 Vercel 환경변수 OPENAI_API_KEY 에 둔다 (앱 화면 코드에는 넣지 않음).
 
 const ALLOWED_PREFIX = 'https://firebasestorage.googleapis.com/v0/b/chanho-app.firebasestorage.app/o/sites%2F';
 const MAX_IMAGES = 6;
 
 const PROMPT = `너는 창호 시공 견적서를 읽는 도우미야. 이미지는 엑셀로 만든 견적서를 캡처한 것이고, 여러 장이면 한 견적서의 여러 페이지야.
-아래 세 금액을 원 단위 정수로 찾아줘.
+아래 값을 원 단위 정수로 찾아줘.
 
 1. supplyTotal: 부가세(VAT)를 제외한 견적 합계 금액 (공급가액 합계).
    - "공급가액", "합계(VAT 별도)", "소계" 등으로 적힌 부가세 제외 총액을 우선 사용해.
    - 부가세 포함 총액만 있으면 1.1로 나눠 반올림해.
    - 할인(네고)이 적용된 최종 금액이 따로 있으면 할인 후 금액을 사용해.
    - 보통 표 아래쪽 "소계" 금액이고, "부가세 별도"면 소계가 부가세 제외 금액이야.
-2. ladderAmount: 품목 중 양중비 금액 합계 (양중비, 사다리, 사다리차, 스카이, 윈치 등 자재를 올리는 비용). 없으면 0.
-3. demolitionAmount: 품목 중 철거 금액 합계 (철거, 기존창 철거, 철거비 등). 없으면 0.
+2. excludedItems: 아래 종류에 해당하는 품목을 하나씩 [{name: 견적서에 적힌 품목명, amount: 금액}]으로. 없으면 빈 배열.
+   - 인상비, 양중비, 사다리(사다리차·스카이·윈치 포함), 철거(철거비·기존창 철거 등), 사춤
+   - 같은 품목을 두 번 넣지 마.
 금액은 표의 "금액" 열 값을 사용해. 규격·수량·단가 숫자와 헷갈리지 마.
 
 확실하지 않으면 가장 그럴듯한 값을 넣고, note에 짧게 이유를 적어.`;
@@ -24,11 +25,18 @@ const SCHEMA = {
   additionalProperties: false,
   properties: {
     supplyTotal: { type: 'integer' },
-    ladderAmount: { type: 'integer' },
-    demolitionAmount: { type: 'integer' },
+    excludedItems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { name: { type: 'string' }, amount: { type: 'integer' } },
+        required: ['name', 'amount'],
+      },
+    },
     note: { type: 'string' },
   },
-  required: ['supplyTotal', 'ladderAmount', 'demolitionAmount', 'note'],
+  required: ['supplyTotal', 'excludedItems', 'note'],
 };
 
 export default async function handler(req, res) {
@@ -67,13 +75,14 @@ export default async function handler(req, res) {
     }
     const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
     const supplyTotal = Math.max(0, Math.round(Number(parsed.supplyTotal) || 0));
-    const ladderAmount = Math.max(0, Math.round(Number(parsed.ladderAmount) || 0));
-    const demolitionAmount = Math.max(0, Math.round(Number(parsed.demolitionAmount) || 0));
+    const excludedItems = (Array.isArray(parsed.excludedItems) ? parsed.excludedItems : [])
+      .map(it => ({ name: String(it?.name || ''), amount: Math.max(0, Math.round(Number(it?.amount) || 0)) }))
+      .filter(it => it.amount > 0);
+    const excludedTotal = excludedItems.reduce((sum, it) => sum + it.amount, 0);
     return res.status(200).json({
       supplyTotal,
-      ladderAmount,
-      demolitionAmount,
-      commissionBase: Math.max(0, supplyTotal - ladderAmount - demolitionAmount),
+      excludedItems,
+      commissionBase: Math.max(0, supplyTotal - excludedTotal),
       note: parsed.note || '',
     });
   } catch (e) {

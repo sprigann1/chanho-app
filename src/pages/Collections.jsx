@@ -167,13 +167,28 @@ export default function Collections() {
           companyOrder.map(companyName => {
             const group = companyMap[companyName];
             return (
-              <div key={companyName} style={{ marginBottom: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, margin: '0 2px 8px' }}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-1)' }}>{companyName}</span>
-                  <span style={{ ...NUM, fontSize: 13, fontWeight: 600, color: 'var(--text-3)' }}>{formatAmount(group.total)}</span>
+              <div key={companyName} style={{ marginBottom: 14, background: 'var(--surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
+                {/* 업체 머리줄: 이니셜 + 업체명·건수 + 합계 */}
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px',
+                  background: `color-mix(in srgb, ${displayColor} 7%, var(--surface))`,
+                  borderBottom: `1px solid color-mix(in srgb, ${displayColor} 18%, var(--border))`,
+                }}>
+                  <div style={{
+                    width: 34, height: 34, borderRadius: 10, flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: displayColor, color: '#fff', fontSize: 15, fontWeight: 800,
+                  }}>
+                    {companyName.charAt(0)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{companyName}</div>
+                    <div style={{ ...NUM, fontSize: 12, fontWeight: 600, color: 'var(--text-3)', marginTop: 1 }}>{group.sites.length}건</div>
+                  </div>
+                  <div style={{ ...NUM, fontSize: 16, fontWeight: 800, color: displayColor, whiteSpace: 'nowrap' }}>{formatAmount(group.total)}</div>
                 </div>
 
-                <div style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
+                <div>
                   {group.sites.map((s, idx) => (
                     <div
                       key={s.id}

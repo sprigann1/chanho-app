@@ -57,8 +57,7 @@ function SalarySettingsModal({ salary, onClose, onSave }) {
   const [form, setForm] = useState({ ...salary });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const fields = [
-    ['baseSalary', '원래 기본급 (원)'],
-    ['reportedSalary', '통장 입금 기준 기본급 (원) · 대출용'],
+    ['baseSalary', '기본급 (원)'],
     ['cashBonus', '현금으로 받는 금액 (원)'],
     ['insurance', '4대보험 공제액 (원) · 급여명세서 금액'],
   ];
@@ -175,7 +174,7 @@ export default function CommissionSection() {
     return [...m.values()];
   }, [list, companyByName]);
 
-  // 회사/본인별 합계: 견적 합계(수금액, 양중비·철거 포함) / 기준금액(제외 후) / 커미션
+  // 회사/본인별 합계: 견적 합계(수금액) / 기준금액(제외 후) / 커미션
   const totals = useMemo(() => {
     const t = {
       회사: { gross: 0, base: 0, fee: 0, n: 0 },
@@ -316,9 +315,9 @@ export default function CommissionSection() {
               ))}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', columnGap: 16 }}>
-              <div style={rowLabel}>견적 합계<div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>양중비·철거 포함</div></div>
+              <div style={rowLabel}>견적 합계</div>
               {OWNER_OPTIONS.map(o => <div key={o} style={cell}>{won(totals[o].gross)}</div>)}
-              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)' }}>기준금액<div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)', marginTop: 2 }}>양중비·철거 제외</div></div>
+              <div style={{ ...rowLabel, borderTop: '1px solid var(--border)' }}>기준금액</div>
               {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)' }}>{won(totals[o].base)}</div>)}
               <div style={{ ...rowLabel, borderTop: '1px solid var(--border)', color: 'var(--text-1)', fontWeight: 700 }}>커미션</div>
               {OWNER_OPTIONS.map(o => <div key={o} style={{ ...cell, borderTop: '1px solid var(--border)', color: 'var(--primary)' }}>{won(totals[o].fee)}</div>)}
@@ -326,12 +325,8 @@ export default function CommissionSection() {
 
             {/* 월급 내역 */}
             <SubTitle>월급 내역</SubTitle>
-            <Row label="통장 입금" value={won(pb.deposit)} />
-            <Row
-              label="따로 받을 커미션"
-              value={won(pb.extraCommission)}
-              color={pb.extraCommission < 0 ? 'var(--red)' : undefined}
-            />
+            <Row label="기본급" value={won(pb.basePay)} />
+            <Row label="커미션" value={won(totals.commission)} />
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
               marginTop: 8, padding: '14px 16px', borderRadius: 12,

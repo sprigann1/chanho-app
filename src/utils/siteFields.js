@@ -101,8 +101,7 @@ export const OWNER_STYLE = {
 };
 
 export const DEFAULT_SALARY = {
-  baseSalary: 2200000,      // 원래 기본급
-  reportedSalary: 3500000,  // 대출 때문에 잡아 둔 기본급 (통장 입금 기준)
+  baseSalary: 2200000,      // 기본급
   cashBonus: 300000,        // 현금으로 받는 금액
   insurance: 0,             // 4대보험 공제액 (명세서 금액)
   companyRate: 3,           // 회사 현장 수수료율 (%)
@@ -129,14 +128,8 @@ export function siteCommission(site, owner, salary) {
   return Math.round(base * commissionRate(owner, salary) / 100);
 }
 
-// 월급 내역 (원래 기본급 + 현금 + 총수수료 − 4대보험 = 받을 돈)
+// 월급 내역: 기본급(기본급 − 4대보험 + 현금) + 커미션
 export function salaryBreakdown(totalCommission, salary) {
-  const base = Number(salary.baseSalary) || 0;
-  const reported = Number(salary.reportedSalary) || 0;
-  const cash = Number(salary.cashBonus) || 0;
-  const insurance = Number(salary.insurance) || 0;
-  const commissionInDeposit = Math.max(0, reported - base - cash); // 통장 입금에 이미 들어 있는 수수료
-  const deposit = reported - insurance;                            // 통장 입금
-  const extraCommission = totalCommission - commissionInDeposit;   // 따로 받을 수수료
-  return { deposit, commissionInDeposit, extraCommission, total: deposit + extraCommission };
+  const basePay = (Number(salary.baseSalary) || 0) - (Number(salary.insurance) || 0) + (Number(salary.cashBonus) || 0);
+  return { basePay, total: basePay + totalCommission };
 }
