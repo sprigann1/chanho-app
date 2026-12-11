@@ -6,6 +6,7 @@ import SwipeableItem from '../components/SwipeableItem';
 import SwipeableModal from '../components/SwipeableModal';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDateTime, toLocalDateStr } from '../utils/date';
+import { TodoDateField } from '../components/ScheduleField';
 
 const NOTE_CATEGORIES = ['실측', '견적', '시공', '기타'];
 const CAT_COLORS = {
@@ -226,26 +227,6 @@ function NotesSection({ notes, addNote, editNote, deleteNote }) {
   );
 }
 
-// ─── DateTime Field ───────────────────────────────────────────────────────────
-function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const combined = date ? `${date}T${time || '09:00'}` : '';
-  return (
-    <input
-      type="datetime-local"
-      className="form-input"
-      value={combined}
-      onChange={e => {
-        const v = e.target.value;
-        if (!v) { onDateChange(''); onTimeChange(''); return; }
-        const [d, t] = v.split('T');
-        onDateChange(d || '');
-        onTimeChange(t ? t.slice(0, 5) : '');
-      }}
-      style={{ minHeight: 42, fontSize: 16 }}
-    />
-  );
-}
-
 // ─── Add Todo Modal ───────────────────────────────────────────────────────────
 function AddTodoModal({ companies, sites, onClose, onSave }) {
   const [companyName, setCompanyName] = useState('TO DO');
@@ -307,7 +288,7 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">날짜/시간</label>
-          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
+          <TodoDateField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">알림 설정</label>
@@ -374,7 +355,7 @@ function EditTodoModal({ todo, onClose, onSave }) {
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">날짜/시간</label>
-          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
+          <TodoDateField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">알림 설정</label>
