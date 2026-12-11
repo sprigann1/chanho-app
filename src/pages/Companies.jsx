@@ -3,26 +3,7 @@ import { toLocalDateStr } from '../utils/date';
 import { useData } from '../context/DataContext';
 import SwipeableModal from '../components/SwipeableModal';
 import ThemeToggle from '../components/ThemeToggle';
-
-// ─── DateTime Field ───────────────────────────────────────────────────────────
-function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const combined = date ? `${date}T${time || '09:00'}` : '';
-  return (
-    <input
-      type="datetime-local"
-      className="form-input"
-      value={combined}
-      onChange={e => {
-        const v = e.target.value;
-        if (!v) { onDateChange(''); onTimeChange(''); return; }
-        const [d, t] = v.split('T');
-        onDateChange(d || '');
-        onTimeChange(t ? t.slice(0, 5) : '');
-      }}
-      style={{ minHeight: 42, fontSize: 16 }}
-    />
-  );
-}
+import { TodoDateField } from '../components/ScheduleField';
 
 const STATUS_OPTIONS = ['대기', '진행중', '완료', '취소'];
 const STATUS_CLASS = { '대기': 'status-waiting', '진행중': 'status-progress', '완료': 'status-done', '취소': 'status-cancel' };
@@ -249,7 +230,7 @@ function TodoSection({ siteId, siteName, todos, onAdd, onToggle, onDelete }) {
             style={{ fontSize: 14 }}
             autoFocus
           />
-          <DateTimeField
+          <TodoDateField
             date={form.dueDate}
             time={form.dueTime}
             onDateChange={v => set('dueDate', v)}

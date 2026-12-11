@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, hasASContent, AS_COLOR, AS_DONE, OWNER_OPTIONS, OWNER_STYLE } from '../utils/siteFields';
 import { readQuoteAmount } from '../utils/readQuote';
 import Dropdown from '../components/Dropdown';
+import { ScheduleField } from '../components/ScheduleField';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 export const STATUS_OPTIONS = ['실측예정', '견적완료', '시공예정', '시공완료', '수금완료', 'AS완료'];
@@ -370,68 +371,6 @@ function MultiImageField({ label, urls, onAdd, onRemove, onView, isUploading, co
           <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={onAdd} disabled={isUploading} />
         </label>
       </div>
-    </div>
-  );
-}
-
-// ─── 날짜/시간 선택 (한 줄 간단 입력) ──────────────────────────────────────────
-const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
-// 06:00 ~ 21:30, 30분 단위
-const TIME_OPTIONS = Array.from({ length: 32 }, (_, i) => {
-  const h = 6 + Math.floor(i / 2);
-  return `${String(h).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
-});
-
-function timeLabel(t) {
-  const [h, m] = t.split(':').map(Number);
-  const period = h < 12 ? '오전' : '오후';
-  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return `${period} ${h12}:${String(m).padStart(2, '0')}`;
-}
-
-export function ScheduleField({ date, time, onDateChange, onTimeChange }) {
-  const t = time || '09:00';
-  // 기존 데이터에 목록에 없는 시간(예: 09:15)이 있으면 그대로 유지되도록 선택지에 추가
-  const options = TIME_OPTIONS.includes(t) ? TIME_OPTIONS : [...TIME_OPTIONS, t].sort();
-  const dow = date ? WEEKDAY_KO[new Date(`${date}T00:00:00`).getDay()] : '';
-  const fieldStyle = { minHeight: 44, fontSize: 16, padding: '0 10px' };
-
-  return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-        <input
-          type="date"
-          className="form-input"
-          value={date || ''}
-          onChange={e => onDateChange(e.target.value)}
-          style={{ ...fieldStyle, width: '100%' }}
-        />
-        {date && (
-          <span style={{ position: 'absolute', right: 38, top: '50%', transform: 'translateY(-50%)', fontSize: 13, fontWeight: 700, color: dow === '일' ? 'var(--red)' : dow === '토' ? 'var(--primary)' : 'var(--text-3)', pointerEvents: 'none' }}>
-            {dow}
-          </span>
-        )}
-      </div>
-      <select
-        className="form-input"
-        value={t}
-        onChange={e => onTimeChange(e.target.value)}
-        disabled={!date}
-        style={{ ...fieldStyle, width: 112, flex: 'none', opacity: date ? 1 : 0.5 }}
-        aria-label="시간"
-      >
-        {options.map(o => <option key={o} value={o}>{timeLabel(o)}</option>)}
-      </select>
-      {date && (
-        <button
-          type="button"
-          onClick={() => onDateChange('')}
-          aria-label="날짜 지우기"
-          style={{ width: 36, height: 44, borderRadius: 8, fontSize: 14, fontWeight: 700, color: 'var(--text-3)', background: 'var(--bg)', flexShrink: 0 }}
-        >
-          ✕
-        </button>
-      )}
     </div>
   );
 }

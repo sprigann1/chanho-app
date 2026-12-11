@@ -9,6 +9,7 @@ import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate, fmtDateTime, toLocalDateStr, fmtTime } from '../utils/date';
 import { isCompletedSite, ImageViewer, SiteModal, SiteAttachments, STATUS_OPTIONS, STATUS_STYLE, statusOptionsFor } from './Sites';
 import Dropdown from '../components/Dropdown';
+import { TodoDateField } from '../components/ScheduleField';
 import { SACHUM_OPTIONS, SACHUM_STYLE, TEAM_OPTIONS, teamStyle, getImageList, getSiteImages, compareBySchedule, hasAS, hasASContent, AS_COLOR, AS_DONE } from '../utils/siteFields';
 
 const QUICK_STATUSES = STATUS_OPTIONS;
@@ -39,26 +40,6 @@ function formatAmount(n) {
   if (n >= 100000000) return `${(n / 100000000).toFixed(1)}억`;
   if (n >= 10000)     return `${Math.floor(n / 10000)}만`;
   return n.toLocaleString();
-}
-
-// ─── DateTime Field ───────────────────────────────────────────────────────────
-function DateTimeField({ date, time, onDateChange, onTimeChange }) {
-  const combined = date ? `${date}T${time || '09:00'}` : '';
-  return (
-    <input
-      type="datetime-local"
-      className="form-input"
-      value={combined}
-      onChange={e => {
-        const v = e.target.value;
-        if (!v) { onDateChange(''); onTimeChange(''); return; }
-        const [d, t] = v.split('T');
-        onDateChange(d || '');
-        onTimeChange(t ? t.slice(0, 5) : '');
-      }}
-      style={{ minHeight: 42, fontSize: 16 }}
-    />
-  );
 }
 
 // ─── Site Status Modal ────────────────────────────────────────────────────────
@@ -376,7 +357,7 @@ function EditTodoModal({ todo, onClose, onSave }) {
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">날짜/시간</label>
-          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
+          <TodoDateField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
       </div>
       <div className="modal-footer">
@@ -448,7 +429,7 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">날짜/시간</label>
-          <DateTimeField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
+          <TodoDateField date={form.dueDate} time={form.dueTime} onDateChange={v => set('dueDate', v)} onTimeChange={v => set('dueTime', v)} />
         </div>
       </div>
       <div className="modal-footer">
