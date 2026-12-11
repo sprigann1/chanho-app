@@ -35,7 +35,7 @@ export default function SplashScreen({ onRemove }) {
           원형 → 사각으로 바뀌어 보이지 않게 함 */}
       <div style={{ width: 160, height: 160, borderRadius: '50%', overflow: 'hidden', position: 'relative' }}>
         <img
-          src="/icon-512x512.png?v=5"
+          src="/icon-512x512.png?v=6"
           onLoad={() => setLoaded(true)}
           alt="보운창호"
           style={{ position: 'absolute', width: 240, height: 240, left: -40, top: -40, display: 'block' }}
