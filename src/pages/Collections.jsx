@@ -3,6 +3,7 @@ import { useData } from '../context/DataContext';
 import PullToRefresh from '../components/PullToRefresh';
 import { fmtDate } from '../utils/date';
 import CommissionSection from '../components/CommissionSection';
+import { OWNER_STYLE } from '../utils/siteFields';
 
 function formatAmount(n) {
   const num = Number(n) || 0;
@@ -27,7 +28,8 @@ const amountOf = (s) => Number(s.collectedAmount) || 0;
 const isPaid = (s) => s.status === '수금완료';
 
 export default function Collections() {
-  const { sites, updateSite, refresh } = useData();
+  const { sites, companies, updateSite, refresh } = useData();
+  const ownerOf = (name) => (companies || []).find(c => c.name === name)?.owner || '';
   const now = new Date();
   const [monthYear, setMonthYear] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [activeBadge, setActiveBadge] = useState(null);
@@ -166,6 +168,7 @@ export default function Collections() {
         ) : (
           companyOrder.map(companyName => {
             const group = companyMap[companyName];
+            const ownerColor = OWNER_STYLE[ownerOf(companyName)]?.color || 'var(--text-4)';
             return (
               <div key={companyName} style={{ marginBottom: 14, background: 'var(--surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
                 {/* 업체 머리줄: 이니셜 + 업체명·건수 + 합계 */}
@@ -177,7 +180,7 @@ export default function Collections() {
                   <div style={{
                     width: 34, height: 34, borderRadius: 10, flexShrink: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: displayColor, color: '#fff', fontSize: 15, fontWeight: 800,
+                    background: ownerColor, color: '#fff', fontSize: 15, fontWeight: 800,
                   }}>
                     {companyName.charAt(0)}
                   </div>
@@ -185,7 +188,8 @@ export default function Collections() {
                     <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{companyName}</div>
                     <div style={{ ...NUM, fontSize: 12, fontWeight: 600, color: 'var(--text-3)', marginTop: 1 }}>{group.sites.length}건</div>
                   </div>
-                  <div style={{ ...NUM, fontSize: 16, fontWeight: 800, color: displayColor, whiteSpace: 'nowrap' }}>{formatAmount(group.total)}</div>
+                  {/* 업체 합계는 알약 모양으로 현장 금액과 구분 */}
+                  <div style={{ ...NUM, fontSize: 14, fontWeight: 800, color: '#fff', background: displayColor, borderRadius: 999, padding: '5px 11px', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatAmount(group.total)}</div>
                 </div>
 
                 <div>
