@@ -31,21 +31,16 @@ export default function SplashScreen({ onRemove }) {
       }}
       onTransitionEnd={handleTransitionEnd}
     >
-      <img
-        src="/splash-logo.png?v=5"
-        onLoad={() => setLoaded(true)}
-        alt="보운창호"
-        style={{
-          width: 148,
-          height: 148,
-          objectFit: 'contain',
-          display: 'block',
-          filter: 'drop-shadow(0 12px 24px rgba(7, 95, 140, 0.22))',
-          opacity: loaded ? 1 : 0,
-          transform: loaded ? 'scale(1)' : 'scale(0.94)',
-          transition: 'opacity 0.35s ease-out, transform 0.35s ease-out',
-        }}
-      />
+      {/* 안드로이드가 먼저 띄우는 시작 화면(원형 아이콘)과 같은 모양·크기로 맞춰
+          원형 → 사각으로 바뀌어 보이지 않게 함 */}
+      <div style={{ width: 160, height: 160, borderRadius: '50%', overflow: 'hidden', position: 'relative' }}>
+        <img
+          src="/icon-512x512.png?v=5"
+          onLoad={() => setLoaded(true)}
+          alt="보운창호"
+          style={{ position: 'absolute', width: 240, height: 240, left: -40, top: -40, display: 'block' }}
+        />
+      </div>
     </div>
   );
 }
