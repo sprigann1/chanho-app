@@ -1,10 +1,10 @@
 rules_version = '2';
-// 주인 계정 한 명만 읽고 쓸 수 있다. OWNER_UID_HERE 는 Firebase 콘솔 > Authentication 에서
-// 만든 계정의 UID 로 바꾼 뒤에 배포한다. (바꾸지 않은 채 배포하면 아무도 못 들어간다. 데이터는 그대로다.)
+// 주인 계정 한 명만 읽고 쓸 수 있다. J7wg544rVaOexfgI0Jh16Mb2Zk33 는 Firebase 콘솔 > Authentication 에서
+// 만든 계정의 UID 가 이미 들어 있다. 앱 로그인 확인이 끝난 뒤에 배포한다.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == 'OWNER_UID_HERE';
+      allow read, write: if request.auth != null && request.auth.uid == 'J7wg544rVaOexfgI0Jh16Mb2Zk33';
     }
   }
 }
