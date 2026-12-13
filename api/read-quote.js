@@ -2,6 +2,8 @@
 // 기준금액 = 부가세 제외 합계(공급가) − 인상비·양중비·철거비·사다리·사춤
 // OpenAI 키는 Vercel 환경변수 OPENAI_API_KEY 에 둔다 (앱 화면 코드에는 넣지 않음).
 
+import crypto from 'node:crypto';
+
 const ALLOWED_PREFIX = 'https://firebasestorage.googleapis.com/v0/b/chanho-app.firebasestorage.app/o/sites%2F';
 const MAX_IMAGES = 6;
 
@@ -39,8 +41,48 @@ const SCHEMA = {
   required: ['supplyTotal', 'excludedItems', 'note'],
 };
 
+// 로그인 토큰 확인: Google이 서명한 Firebase 로그인 토큰이고, 주인 계정(OWNER_UID)인지 본다.
+const PROJECT_ID = 'chanho-app';
+const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let jwksCache = { keys: null, at: 0 };
+
+async function getJwk(kid) {
+  if (!jwksCache.keys || Date.now() - jwksCache.at > 3600_000 || !jwksCache.keys.some(k => k.kid === kid)) {
+    const r = await fetch(JWKS_URL);
+    if (!r.ok) throw new Error('jwks fetch failed');
+    jwksCache = { keys: (await r.json()).keys || [], at: Date.now() };
+  }
+  return jwksCache.keys.find(k => k.kid === kid);
+}
+
+async function verifyOwner(authHeader) {
+  const m = /^Bearer (.+)$/.exec(authHeader || '');
+  if (!m) return false;
+  const owner = process.env.OWNER_UID;
+  if (!owner) throw new Error('OWNER_UID not set');
+  const [h, p, s] = m[1].split('.');
+  if (!h || !p || !s) return false;
+  const header = JSON.parse(Buffer.from(h, 'base64url').toString());
+  const payload = JSON.parse(Buffer.from(p, 'base64url').toString());
+  if (header.alg !== 'RS256') return false;
+  const jwk = await getJwk(header.kid);
+  if (!jwk) return false;
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(`${h}.${p}`),
+    crypto.createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(s, 'base64url'));
+  const now = Math.floor(Date.now() / 1000);
+  return ok && payload.aud === PROJECT_ID && payload.iss === `https://securetoken.google.com/${PROJECT_ID}`
+    && payload.exp > now && payload.sub === owner;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST만 가능합니다' });
+
+  try {
+    if (!(await verifyOwner(req.headers.authorization))) return res.status(401).json({ error: '로그인이 필요합니다' });
+  } catch (e) {
+    console.error('auth check failed', e.message);
+    return res.status(500).json({ error: '로그인 확인 설정이 아직 끝나지 않았습니다' });
+  }
 
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(500).json({ error: 'OpenAI 키가 설정되지 않았습니다' });

@@ -5,6 +5,7 @@ import { DataProvider, useData } from './context/DataContext';
 import Navigation from './components/Navigation';
 import UpdateBanner from './components/UpdateBanner';
 import SplashScreen from './components/SplashScreen';
+import LoginGate from './components/LoginGate';
 import Dashboard from './pages/Dashboard';
 import Sites from './pages/Sites';
 import Todos from './pages/Todos';
@@ -72,9 +73,11 @@ export default function App() {
   return (
     <HashRouter>
       <ThemeProvider>
-        <DataProvider>
-          <AppContent />
-        </DataProvider>
+        <LoginGate>
+          <DataProvider>
+            <AppContent />
+          </DataProvider>
+        </LoginGate>
       </ThemeProvider>
     </HashRouter>
   );
