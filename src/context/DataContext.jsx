@@ -124,6 +124,28 @@ export function DataProvider({ children }) {
     return () => unsub();
   }, []);
 
+  // 홈 일정 이미지 (settings/home 문서) — 새로 올리면 주소만 바꿈 (예전 사진은 지우지 않음)
+  const [scheduleImageUrl, setScheduleImageUrl] = useState('');
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'settings', 'home'), (snap) => {
+      setScheduleImageUrl(snap.data()?.scheduleImageUrl || '');
+    }, () => {});
+    return () => unsub();
+  }, []);
+
+  const saveScheduleImage = useCallback(async (file) => {
+    try {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const fileRef = storageRef(storage, `home/schedule/${Date.now()}.${ext}`);
+      await uploadBytes(fileRef, file);
+      const url = await getDownloadURL(fileRef);
+      await setDoc(doc(db, 'settings', 'home'), { scheduleImageUrl: url, scheduleImageAt: Date.now() }, { merge: true });
+      showToast('일정 이미지가 저장되었습니다');
+    } catch {
+      showToast('일정 이미지를 올리지 못했습니다');
+    }
+  }, [showToast]);
+
   const saveSalary = useCallback(async (data) => {
     const next = { ...salary, ...data };
     setSalary(next);
@@ -335,6 +357,7 @@ export function DataProvider({ children }) {
       addTodo, toggleTodo, editTodo, deleteTodo,
       addNote, editNote, deleteNote,
       salary, saveSalary,
+      scheduleImageUrl, saveScheduleImage,
     }}>
       {children}
     </DataContext.Provider>

@@ -1012,6 +1012,8 @@ export default function Dashboard() {
             )}
           </div>
 
+          <ScheduleImageSection />
+
           {/* 3. 오늘 일정 */}
           <div className="section">
             <div className="section-title">
@@ -1244,5 +1246,58 @@ export default function Dashboard() {
         />
       )}
     </PullToRefresh>
+  );
+}
+
+// ─── 일정 이미지 (직접 올리고, 다음날 수정) ──────────────────────────────────
+function ScheduleImageSection() {
+  const { scheduleImageUrl, saveScheduleImage } = useData();
+  const [uploading, setUploading] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const inputRef = useRef(null);
+
+  const onPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    await saveScheduleImage(file);
+    setUploading(false);
+  };
+
+  return (
+    <div className="section">
+      <div className="section-title" style={{ justifyContent: 'space-between' }}>
+        일정표
+        {scheduleImageUrl && (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={uploading}
+            style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', background: 'var(--primary-light)', borderRadius: 14, height: 28, padding: '0 12px' }}
+          >
+            {uploading ? '올리는 중…' : '수정'}
+          </button>
+        )}
+      </div>
+      <input ref={inputRef} type="file" accept="image/*" onChange={onPick} style={{ display: 'none' }} />
+      {scheduleImageUrl ? (
+        <div className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }} onClick={() => setViewing(true)}>
+          <img src={scheduleImageUrl} alt="일정표" style={{ width: '100%', display: 'block', opacity: uploading ? 0.5 : 1 }} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          style={{ width: '100%', height: 88, borderRadius: 'var(--radius)', border: '1.5px dashed var(--border)', background: 'var(--surface)', color: 'var(--text-3)', fontSize: 14, fontWeight: 600 }}
+        >
+          {uploading ? '올리는 중…' : '+ 일정 이미지 넣기'}
+        </button>
+      )}
+      {viewing && (
+        <ImageViewer images={[{ url: scheduleImageUrl, label: '일정표' }]} startIndex={0} onClose={() => setViewing(false)} />
+      )}
+    </div>
   );
 }
