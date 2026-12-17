@@ -765,8 +765,12 @@ export default function Dashboard() {
                 </div>
                 {/* 업체 특이사항 (업체 memo) */}
                 {companies.find(c => c.name === site.companyName)?.memo?.trim() && (
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--red)', marginBottom: 3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.35, wordBreak: 'break-word' }}>
-                    ⚠ {companies.find(c => c.name === site.companyName).memo.trim()}
+                  <div style={{ display: 'flex', gap: 4, fontSize: 13, fontWeight: 700, color: 'var(--red)', marginBottom: 3, lineHeight: 1.35 }}>
+                    <span style={{ flexShrink: 0 }}>⚠</span>
+                    {/* 둘째 줄부터도 첫 글자 위치에 맞춰 시작 */}
+                    <span style={{ minWidth: 0, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>
+                      {companies.find(c => c.name === site.companyName).memo.trim()}
+                    </span>
                   </div>
                 )}
                 <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>

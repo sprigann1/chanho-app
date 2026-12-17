@@ -561,8 +561,9 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               </select>
               {/* 업체 특이사항 (업체의 memo 칸) — 현장 입력 때마다 바로 보이게 */}
               {companies.find(c => c.name === form.companyName)?.memo?.trim() && (
-                <div style={{ marginTop: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--red-light)', color: 'var(--red)', fontSize: 14, fontWeight: 700, lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                  ⚠ {companies.find(c => c.name === form.companyName).memo.trim()}
+                <div style={{ display: 'flex', gap: 6, marginTop: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--red-light)', color: 'var(--red)', fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>
+                  <span style={{ flexShrink: 0 }}>⚠</span>
+                  <span style={{ minWidth: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{companies.find(c => c.name === form.companyName).memo.trim()}</span>
                 </div>
               )}
             </div>
