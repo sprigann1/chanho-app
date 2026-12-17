@@ -1,8 +1,9 @@
 import { toLocalDateStr } from './date';
 
 // ─── 사춤현황 / 시공팀 ──────────────────────────────────────────────────────────
-export const SACHUM_OPTIONS = ['사춤예약', '사춤완료', '사춤없음'];
+export const SACHUM_OPTIONS = ['사춤예약전', '사춤예약', '사춤완료', '사춤없음'];
 export const SACHUM_STYLE = {
+  '사춤예약전': { bg: '#FFF7ED', color: '#EA580C' },
   '사춤예약': { bg: '#EFF6FF', color: '#2563EB' },
   '사춤완료': { bg: '#DCFCE7', color: '#16A34A' },
   '사춤없음': { bg: '#F2F4F6', color: '#6B7280' },

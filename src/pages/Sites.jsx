@@ -559,6 +559,12 @@ export function SiteModal({ site, companies, defaultCompany, onClose, onSave }) 
               <select className="form-input" value={form.companyName} onChange={e => set('companyName', e.target.value)}>
                 {companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
+              {/* 업체 특이사항 (업체의 memo 칸) — 현장 입력 때마다 바로 보이게 */}
+              {companies.find(c => c.name === form.companyName)?.memo?.trim() && (
+                <div style={{ marginTop: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--red-light)', color: 'var(--red)', fontSize: 14, fontWeight: 700, lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  ⚠ {companies.find(c => c.name === form.companyName).memo.trim()}
+                </div>
+              )}
             </div>
             <div className="form-group">
               <label className="form-label">현장명 *</label>
@@ -771,8 +777,8 @@ function CompanyModal({ company, onClose, onSave }) {
             <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="주소 입력" />
           </div>
           <div className="form-group">
-            <label className="form-label">메모</label>
-            <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="메모" rows={3} style={{ resize: 'none' }} />
+            <label className="form-label">특이사항</label>
+            <textarea className="form-input" value={form.memo} onChange={e => set('memo', e.target.value)} placeholder="예: 시공 후 청소 잘할 것 (현장 입력할 때 표시됨)" rows={3} style={{ resize: 'none' }} />
           </div>
         </div>
         <div className="modal-footer">
