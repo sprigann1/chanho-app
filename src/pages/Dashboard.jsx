@@ -763,6 +763,12 @@ export default function Dashboard() {
                 <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
                   {site.companyName}
                 </div>
+                {/* 업체 특이사항 (업체 memo) */}
+                {companies.find(c => c.name === site.companyName)?.memo?.trim() && (
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--red)', marginBottom: 3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.35, wordBreak: 'break-word' }}>
+                    ⚠ {companies.find(c => c.name === site.companyName).memo.trim()}
+                  </div>
+                )}
                 <div style={{ fontSize: 15, color: 'var(--primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>
                   {site.siteName}
                 </div>
