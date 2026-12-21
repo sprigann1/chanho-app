@@ -30,6 +30,7 @@ export function DataProvider({ children }) {
   const [notes, setNotes]         = useState([]);
   const [salary, setSalary]       = useState(readSalaryCache);
   const [loading, setLoading]     = useState(true);
+  const [synced, setSynced]       = useState(false); // 서버 최신 데이터 도착 (휴대폰 저장본 아님)
   const [toast, setToast]         = useState(null);
 
   const toastTimer = useRef(null);
@@ -56,7 +57,7 @@ export function DataProvider({ children }) {
   useEffect(() => {
     const markReady = (key) => {
       readySet.current.add(key);
-      if (readySet.current.size >= 3) setLoading(false);
+      if (readySet.current.size >= 3) { setLoading(false); setSynced(true); }
     };
 
     let latestSites     = [];
@@ -356,7 +357,7 @@ export function DataProvider({ children }) {
       addCompany, updateCompany, deleteCompany,
       addTodo, toggleTodo, editTodo, deleteTodo,
       addNote, editNote, deleteNote,
-      salary, saveSalary,
+      salary, saveSalary, synced,
       scheduleImageUrl, saveScheduleImage,
     }}>
       {children}

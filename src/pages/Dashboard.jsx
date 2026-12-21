@@ -442,7 +442,7 @@ function AddTodoModal({ companies, sites, onClose, onSave }) {
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 export default function Dashboard() {
-  const { sites, companies, todos, loading, toggleTodo, addTodo, editTodo, deleteTodo, deleteSite, updateSite, updateSitesOrder, refresh, showToast } = useData();
+  const { sites, companies, todos, loading, synced, toggleTodo, addTodo, editTodo, deleteTodo, deleteSite, updateSite, updateSitesOrder, refresh, showToast } = useData();
   const navigate = useNavigate();
   const [showAddTodo, setShowAddTodo] = useState(false);
   const [selectedTodo, setSelectedTodo] = useState(null);
@@ -677,6 +677,21 @@ export default function Dashboard() {
     applyOrder(ids);
     showToast('실측일·시공일 기준으로 정렬했습니다');
   };
+
+  // 날짜가 바뀌면 하루 한 번 정렬 버튼과 같은 규칙으로 자동 정렬 (서버 데이터 도착 후에만)
+  const [dayStr, setDayStr] = useState(toLocalDateStr());
+  useEffect(() => {
+    const tick = () => setDayStr(toLocalDateStr());
+    const t = setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  useEffect(() => {
+    if (!synced || mainActiveSites.length === 0) return;
+    if (localStorage.getItem('autoSortDate') === dayStr) return;
+    localStorage.setItem('autoSortDate', dayStr);
+    applyOrder([...mainActiveSites].sort(compareBySchedule(dayStr)).map(s => s.id));
+  }, [synced, dayStr, mainActiveSites.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── 복수 선택 이동 ──────────────────────────────────────────────────────────
   const toggleSelect = (id) => {
